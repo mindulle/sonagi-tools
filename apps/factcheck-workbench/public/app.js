@@ -926,6 +926,18 @@ function switchSideTab(tabName) {
   });
 }
 
+function switchVocaView(viewName) {
+  document.querySelectorAll('.voca-mode-btn').forEach((btn) => {
+    const isActive = btn.getAttribute('data-voca-view') === viewName;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-selected', String(isActive));
+  });
+
+  document.querySelectorAll('.voca-view').forEach((pane) => {
+    pane.classList.toggle('hidden', pane.id !== `voca-view-${viewName}`);
+  });
+}
+
 function updateLinter() {
   const input = document.getElementById('linter-input');
   const summaryEl = document.getElementById('linter-summary');
@@ -1094,6 +1106,12 @@ function bindEvents() {
     tab.addEventListener('click', () => {
       const target = tab.getAttribute('data-side-tab') || 'routine';
       switchSideTab(target);
+    });
+  });
+
+  document.querySelectorAll('.voca-mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      switchVocaView(btn.getAttribute('data-voca-view') || 'templates');
     });
   });
 

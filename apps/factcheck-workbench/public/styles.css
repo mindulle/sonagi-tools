@@ -1065,12 +1065,6 @@ summary:focus-visible {
   white-space: nowrap;
 }
 
-/* Long English term cells must wrap on narrow viewports (no horizontal overflow) */
-.reference-table--wrap-labels td:first-child {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 /* Side Panel Tabs — flat underline strip (compact, no heavy outlined boxes) */
 .side-tabs-bar {
   display: grid;
@@ -1410,6 +1404,72 @@ summary:focus-visible {
 }
 
 /* Sentence Templates Bank (View-only) */
+.voca-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  margin-bottom: var(--mds-spacing-3);
+  background: var(--mds-color-background-base);
+  border: var(--mds-border-thin) solid var(--mds-color-border-default);
+  border-radius: var(--mds-radius-base);
+}
+
+.voca-mode-btn {
+  min-width: 0;
+  padding: var(--mds-spacing-1) var(--mds-spacing-2);
+  border: var(--mds-border-thin) solid transparent;
+  border-radius: var(--mds-radius-sm);
+  background: transparent;
+  color: var(--mds-color-text-secondary);
+  font-family: inherit;
+  font-size: var(--mds-font-size-xs);
+  font-weight: var(--mds-font-weight-semibold);
+  line-height: var(--mds-line-height-tight);
+  cursor: pointer;
+  transition:
+    background-color var(--mds-duration-base) var(--mds-ease-default),
+    color var(--mds-duration-base) var(--mds-ease-default),
+    border-color var(--mds-duration-base) var(--mds-ease-default);
+}
+
+.voca-mode-btn:hover:not(.active) {
+  background: var(--mds-color-background-hover);
+  color: var(--mds-color-text-primary);
+}
+
+.voca-mode-btn.active {
+  background: var(--mds-color-background-surface);
+  border-color: var(--mds-color-border-default);
+  color: var(--mds-color-brand-primary);
+}
+
+.voca-cheatsheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mds-spacing-4);
+}
+
+.voca-cheatsheet-block h3 {
+  margin: 0 0 var(--mds-spacing-2);
+  font-size: var(--mds-font-size-xs);
+  font-weight: var(--mds-font-weight-bold);
+  color: var(--mds-color-text-primary);
+}
+
+.voca-cheatsheet .reference-table td {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+/* Keep English tokens intact on 390px: wrap only at spaces, never mid-word */
+.voca-cheatsheet .reference-table td:first-child {
+  width: 42%;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 .template-filters {
   display: flex;
   flex-wrap: wrap;
@@ -1504,19 +1564,6 @@ summary:focus-visible {
   border-radius: var(--mds-radius-sm);
 }
 
-.quick-vocab-details {
-  border-top: var(--mds-border-thin) solid var(--mds-color-border-default);
-  padding-top: var(--mds-spacing-3);
-}
-
-.quick-vocab-details summary {
-  cursor: pointer;
-  font-size: var(--mds-font-size-xs);
-  font-weight: var(--mds-font-weight-bold);
-  color: var(--mds-color-text-secondary);
-  margin-bottom: var(--mds-spacing-2);
-}
-
 /* Responsive — Mobile (<= 640px, verified at 390px) */
 @media (max-width: 640px) {
   .topbar-inner {
@@ -1596,6 +1643,7 @@ summary:focus-visible {
   .preset-tab,
   .side-tab,
   .filter-pill,
+  .voca-mode-btn,
   .launcher-check-wrap,
   .launcher-open-link,
   .state-btn,

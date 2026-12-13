@@ -350,186 +350,199 @@
               <span class="view-only-badge">View-only</span>
             </div>
             <p class="view-only-notice">실전에서는 눈으로 참고해 본인 문장으로 직접 작성하세요.</p>
-            <div class="formula-box">
-              <strong>4-Step Formula:</strong>
-              <span>Conclusion → Instruction check → Accuracy → Naturalness</span>
+
+            <div class="voca-mode-switch" role="tablist" aria-label="문장 형식 은행 보기 방식">
+              <button
+                type="button"
+                role="tab"
+                class="voca-mode-btn active"
+                id="voca-mode-btn-templates"
+                data-voca-view="templates"
+                aria-selected="true"
+                aria-controls="voca-view-templates"
+              >
+                문장 틀
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="voca-mode-btn"
+                id="voca-mode-btn-cheatsheet"
+                data-voca-view="cheatsheet"
+                aria-selected="false"
+                aria-controls="voca-view-cheatsheet"
+              >
+                단어 · 표현 치트시트
+              </button>
             </div>
 
             <div
-              id="template-filters"
-              class="template-filters"
-              role="group"
-              aria-label="4단 공식 필터"
+              id="voca-view-templates"
+              class="voca-view"
+              role="tabpanel"
+              aria-labelledby="voca-mode-btn-templates"
             >
-              <button type="button" class="filter-pill active" data-step-filter="all">전체</button>
-              <button type="button" class="filter-pill" data-step-filter="conclusion">
-                ① 결론
-              </button>
-              <button type="button" class="filter-pill" data-step-filter="instructions">
-                ② 지시·형식·부정
-              </button>
-              <button type="button" class="filter-pill" data-step-filter="accuracy">
-                ③ 사실·환각·확인불가
-              </button>
-              <button type="button" class="filter-pill" data-step-filter="naturalness">
-                ④ 어조·직역투·양쪽 결함
-              </button>
+              <div class="formula-box">
+                <strong>4-Step Formula:</strong>
+                <span>Conclusion → Instruction check → Accuracy → Naturalness</span>
+              </div>
+
+              <div
+                id="template-filters"
+                class="template-filters"
+                role="group"
+                aria-label="4단 공식 필터"
+              >
+                <button type="button" class="filter-pill active" data-step-filter="all">
+                  전체
+                </button>
+                <button type="button" class="filter-pill" data-step-filter="conclusion">
+                  ① 결론
+                </button>
+                <button type="button" class="filter-pill" data-step-filter="instructions">
+                  ② 지시·형식·부정
+                </button>
+                <button type="button" class="filter-pill" data-step-filter="accuracy">
+                  ③ 사실·환각·확인불가
+                </button>
+                <button type="button" class="filter-pill" data-step-filter="naturalness">
+                  ④ 어조·직역투·양쪽 결함
+                </button>
+              </div>
+
+              <div id="templates-list" class="templates-list"></div>
             </div>
 
-            <div id="templates-list" class="templates-list"></div>
+            <div
+              id="voca-view-cheatsheet"
+              class="voca-view hidden"
+              role="tabpanel"
+              aria-labelledby="voca-mode-btn-cheatsheet"
+            >
+              <div class="voca-cheatsheet">
+                <section class="voca-cheatsheet-block">
+                  <h3>평가 강도 · 심각도 · 대조 연결어</h3>
+                  <table class="reference-table">
+                    <thead>
+                      <tr>
+                        <th>표현</th>
+                        <th>사용 기준</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>much better / clearly stronger</td>
+                        <td>
+                          한쪽은 모든 지시를 지키고, 다른 쪽은 중대한 사실 오류가 있거나 복수 지시를
+                          위반한 경우
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>slightly better / marginally stronger</td>
+                        <td>
+                          양쪽 모두 뚜렷한 결함이 있는 맞교환(trade-off), 또는 둘 다 유효하고
+                          표현·어조만 미세하게 다를 때 (해당 시 "though both responses have serious
+                          flaws" 병기)
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>equally flawed / unusable as-is</td>
+                        <td>양쪽 모두 핵심 규칙·사실을 위반해 그대로는 사용할 수 없을 때</td>
+                      </tr>
+                      <tr>
+                        <td>major · critical vs minor · isolated</td>
+                        <td>
+                          major·critical = 사실 오류·금지어·핵심 목표 훼손 / minor·isolated = 작은
+                          어조 실수·쉽게 고칠 표현 문제
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>"반면에"</td>
+                        <td>In contrast, / On the other hand, / Whereas [A]..., [B]...</td>
+                      </tr>
+                      <tr>
+                        <td>Otherwise 주의</td>
+                        <td>
+                          "Otherwise," = "그렇지 않으면" — Response A·B 비교·대조에는 쓰지 않습니다.
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </section>
 
-            <details class="quick-vocab-details">
-              <summary>핵심 오류 영문 키워드 빠른 참고 (7종)</summary>
-              <table class="reference-table">
-                <thead>
-                  <tr>
-                    <th>오류 유형</th>
-                    <th>참고 표현</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>말투 불일치</td>
-                    <td>inconsistent register / mixes formal and informal tone</td>
-                  </tr>
-                  <tr>
-                    <td>직역체</td>
-                    <td>awkward literal translation / unnatural Korean phrasing</td>
-                  </tr>
-                  <tr>
-                    <td>부정 제약 위반</td>
-                    <td>violates the negative constraint by including...</td>
-                  </tr>
-                  <tr>
-                    <td>근거 없는 주장</td>
-                    <td>unsupported claim; cannot be verified from official sources</td>
-                  </tr>
-                  <tr>
-                    <td>필수 정보 누락</td>
-                    <td>omits a required detail explicitly requested in the prompt</td>
-                  </tr>
-                  <tr>
-                    <td>단위·현지화 미흡</td>
-                    <td>fails to localize units, currency, or date conventions</td>
-                  </tr>
-                  <tr>
-                    <td>형식 위반</td>
-                    <td>does not follow the requested format, length, or list structure</td>
-                  </tr>
-                </tbody>
-              </table>
-            </details>
-
-            <details class="quick-vocab-details">
-              <summary>선호도 강도 · 심각도 형용사 (Much vs Slightly)</summary>
-              <table class="reference-table reference-table--wrap-labels">
-                <thead>
-                  <tr>
-                    <th>표현</th>
-                    <th>사용 기준</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>much better / clearly stronger</td>
-                    <td>
-                      한쪽은 모든 지시를 지키고, 다른 쪽은 중대한 사실 오류가 있거나 복수 지시를
-                      위반한 경우
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>slightly better / marginally stronger</td>
-                    <td>
-                      양쪽 모두 뚜렷한 결함이 있는 맞교환(trade-off), 또는 둘 다 유효하고
-                      표현·어조만 미세하게 다를 때 (해당 시 "though both responses have serious
-                      flaws" 병기)
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>equally flawed / neither response is usable as-is</td>
-                    <td>양쪽 모두 핵심 규칙·사실을 위반해 그대로는 사용할 수 없을 때</td>
-                  </tr>
-                  <tr>
-                    <td>major / critical / serious</td>
-                    <td>사실 오류, 금지어, 핵심 목표 훼손</td>
-                  </tr>
-                  <tr>
-                    <td>minor / slight / isolated</td>
-                    <td>작은 어조 실수, 쉽게 고칠 수 있는 표현 문제</td>
-                  </tr>
-                </tbody>
-              </table>
-            </details>
-
-            <details class="quick-vocab-details">
-              <summary>"잘못" 뉘앙스 구분 — 상황별 영어 명사 치트시트</summary>
-              <table class="reference-table reference-table--wrap-labels">
-                <thead>
-                  <tr>
-                    <th>영어 명사</th>
-                    <th>뉘앙스 · 예시</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>flaw</td>
-                    <td>
-                      응답 전반의 결함·흠집, 특히 양쪽 결함 비교 — both responses have serious flaws
-                      / minor flaw
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>factual error / inaccuracy</td>
-                    <td>
-                      사실 관계가 틀린 오류 — makes a major factual error / contains a factual
-                      inaccuracy
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>violation</td>
-                    <td>금지어·형식·분량 등 지시 위반 — a violation of the negative constraint</td>
-                  </tr>
-                  <tr>
-                    <td>omission</td>
-                    <td>요구한 필수 정보 누락 — omits a required detail / an omission of...</td>
-                  </tr>
-                  <tr>
-                    <td>contradiction</td>
-                    <td>
-                      공식 출처나 앞뒤 내용과의 모순 — direct contradiction to the official record
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>issue / awkwardness</td>
-                    <td>문법·어조·직역투 등 비교적 가벼운 문제 — minor phrasing issue</td>
-                  </tr>
-                </tbody>
-              </table>
-            </details>
-
-            <details class="quick-vocab-details">
-              <summary>비교·대조 연결어 (Otherwise 함정 방지)</summary>
-              <table class="reference-table">
-                <thead>
-                  <tr>
-                    <th>의미</th>
-                    <th>권장 표현</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>"반면에"</td>
-                    <td>In contrast, / On the other hand, / Whereas [A]..., [B]...</td>
-                  </tr>
-                  <tr>
-                    <td>주의</td>
-                    <td>
-                      "Otherwise," = "그렇지 않으면" — Response A·B 비교·대조에는 쓰지 않습니다.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </details>
+                <section class="voca-cheatsheet-block">
+                  <h3>"잘못" 명사 &amp; 오류 키워드 통합 표</h3>
+                  <table class="reference-table">
+                    <thead>
+                      <tr>
+                        <th>영문 표현</th>
+                        <th>한국어 라벨 · 예시</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>flaw</td>
+                        <td>
+                          결함·흠집 (양쪽 비교) — both responses have serious flaws / minor flaw
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>factual error / inaccuracy</td>
+                        <td>
+                          사실 오류 — makes a major factual error / contains a factual inaccuracy
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>violation</td>
+                        <td>
+                          지시 위반 (금지어·형식·분량) — a violation of the negative constraint
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>omission</td>
+                        <td>누락 (명사) — an omission of a required detail</td>
+                      </tr>
+                      <tr>
+                        <td>contradiction</td>
+                        <td>출처·앞뒤 모순 — direct contradiction to the official record</td>
+                      </tr>
+                      <tr>
+                        <td>issue / awkwardness</td>
+                        <td>가벼운 문법·어조 문제 — minor phrasing issue</td>
+                      </tr>
+                      <tr>
+                        <td>inconsistent register</td>
+                        <td>말투 불일치 — mixes formal and informal tone</td>
+                      </tr>
+                      <tr>
+                        <td>awkward literal translation</td>
+                        <td>직역체 — unnatural Korean phrasing</td>
+                      </tr>
+                      <tr>
+                        <td>violates the negative constraint</td>
+                        <td>부정 제약 위반 — by including [banned topic]</td>
+                      </tr>
+                      <tr>
+                        <td>unsupported claim</td>
+                        <td>근거 없는 주장 — cannot be verified from official sources</td>
+                      </tr>
+                      <tr>
+                        <td>omits a required detail</td>
+                        <td>누락 (동사구) — explicitly requested in the prompt</td>
+                      </tr>
+                      <tr>
+                        <td>fails to localize units</td>
+                        <td>단위·현지화 미흡 — currency, or date conventions</td>
+                      </tr>
+                      <tr>
+                        <td>does not follow the requested format</td>
+                        <td>형식 위반 — length, or list structure</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </section>
+              </div>
+            </div>
           </section>
         </div>
       </aside>
