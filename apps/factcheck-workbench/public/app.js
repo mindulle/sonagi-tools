@@ -1,3 +1,5 @@
+import { lintRationale } from '/rationale-linter.js';
+
 const STORAGE_ACCESS_KEY = 'fcw_access_key';
 const MAX_CONSTRAINTS = 6;
 const STATES = ['unchecked', 'pass', 'fail'];
@@ -6,6 +8,184 @@ const STATE_LABELS = {
   pass: '지킴',
   fail: '위반',
 };
+
+const CATEGORY_LABELS = {
+  grammar: '문법',
+  mechanics: '표기·띄어쓰기',
+  style: 'DA 스타일',
+};
+
+const COMMON_MISTAKES = [
+  {
+    rank: 1,
+    title: '3인칭 단수 -s 누락',
+    wrong: 'Response B violate the constraint.',
+    right: 'Response B violates the constraint.',
+    reason: 'Response A/B, It, This claim 같은 3인칭 단수 주어 뒤 현재시제 동사에는 -s/-es를 붙입니다.',
+  },
+  {
+    rank: 2,
+    title: 'be + 동사원형 혼용',
+    wrong: 'Response B is violate the format.',
+    right: 'Response B violates the format.',
+    reason: 'is/are 뒤에 동사원형을 바로 쓰지 않고 일반동사 현재형을 바로 씁니다.',
+  },
+  {
+    rank: 3,
+    title: '불가산 명사 복수형 (-s)',
+    wrong: 'Response A provides accurate informations and evidences.',
+    right: 'Response A provides accurate information and evidence.',
+    reason: 'information, evidence, advice, feedback, knowledge는 복수형(-s)으로 쓰지 않습니다.',
+  },
+  {
+    rank: 4,
+    title: '타동사 뒤 불필요한 전치사',
+    wrong: 'Response B mentions about the price and contradicts with the source.',
+    right: 'Response B mentions the price and contradicts the source.',
+    reason: 'mention, discuss, explain, contradict는 about/with 없이 목적어를 바로 받습니다.',
+  },
+  {
+    rank: 5,
+    title: '관사 a / an / the 누락·오용',
+    wrong: 'a official source / follows constraint',
+    right: 'an official source / follows the constraint',
+    reason: '모음 발음 앞은 an(an official, an hour), 자음 발음 앞은 a(a user, a URL), 특정 제약은 the를 씁니다.',
+  },
+  {
+    rank: 6,
+    title: '수동태 대신 능동태 사용',
+    wrong: 'A mistake was made by Response B.',
+    right: 'Response B incorrectly states the opening year.',
+    reason: '응답(Response A/B)을 주어로 한 능동태가 더 명확하고 간결합니다.',
+  },
+  {
+    rank: 7,
+    title: '시제 통일 (평가는 현재시제)',
+    wrong: 'Response B stated the wrong year and omitted the detail.',
+    right: 'Response B states the wrong year and omits the detail. (Hangul was created in 1443.)',
+    reason: '응답 내용 평가·분석은 현재시제로 통일하고, 역사적 사실만 과거시제를 씁니다.',
+  },
+  {
+    rank: 8,
+    title: '한 문장에 오류 몰아쓰기 금지',
+    wrong: 'Response B is wrong on date, tone, and format and also breaks the negative rule.',
+    right: 'Response B states an incorrect date in bullet 1. It also breaks the negative constraint in bullet 3.',
+    reason: '1문장 = 1오류 원칙으로 나눠 써야 리뷰어가 근거를 빠르게 확인할 수 있습니다.',
+  },
+  {
+    rank: 9,
+    title: '모호한 대명사 It 남발',
+    wrong: 'It is wrong according to the site.',
+    right: "Response B's closing day is incorrect according to the official website.",
+    reason: '무엇이 틀렸는지 It 대신 구체적인 대상(날짜, 휴무일, 불릿 번호)을 명시합니다.',
+  },
+  {
+    rank: 10,
+    title: '주관·과장·AI 상투어 제거',
+    wrong: 'I think Response A is very perfect. In conclusion, it is worth noting...',
+    right: 'Response A is the safer choice because it follows all constraints and matches official sources.',
+    reason: 'I think, very, perfect는 객관성을 해치고, In conclusion 등은 AI 오탐 위험이 있습니다.',
+  },
+];
+
+const STEP_META = {
+  conclusion: { label: '① 결론' },
+  instructions: { label: '② 지시·형식·부정' },
+  accuracy: { label: '③ 사실·환각·확인불가' },
+  naturalness: { label: '④ 어조·직역투·양쪽 결함' },
+};
+
+const SENTENCE_TEMPLATES = [
+  {
+    step: 'conclusion',
+    situation: '종합 우위 (가장 안전한 선택)',
+    pattern:
+      'Response [A/B] is the safer choice because it follows all prompt constraints and provides verifiable facts.',
+  },
+  {
+    step: 'conclusion',
+    situation: '정확성·완결성 우위',
+    pattern:
+      'Response [A/B] is stronger because it is factually accurate and directly answers every part of the prompt.',
+  },
+  {
+    step: 'conclusion',
+    situation: '근소한 우위 (양쪽 모두 지시 준수 시)',
+    pattern:
+      'Both responses follow the main instructions, but Response [A/B] is slightly better due to more natural Korean phrasing.',
+  },
+  {
+    step: 'instructions',
+    situation: '부정 제약(금지 항목) 위반',
+    pattern:
+      'In the [first/second/third] bullet, Response [A/B] violates the negative constraint by mentioning [banned topic].',
+  },
+  {
+    step: 'instructions',
+    situation: '형식·분량·리스트 구조 위반',
+    pattern:
+      'Response [A/B] fails to follow the requested format by using [five bullets / a paragraph] instead of [three bullets].',
+  },
+  {
+    step: 'instructions',
+    situation: '필수 요청 정보 누락',
+    pattern:
+      'Response [A/B] omits a required detail explicitly requested in the prompt, namely [missing item].',
+  },
+  {
+    step: 'instructions',
+    situation: '명시적 제약조건 전체 준수',
+    pattern:
+      'Response [A/B] follows all explicit constraints, including the [sentence limit / bullet structure / negative condition].',
+  },
+  {
+    step: 'accuracy',
+    situation: '공식 출처와 사실 불일치',
+    pattern:
+      'According to the official [website/database], [verified fact], whereas Response [A/B] states [incorrect claim].',
+  },
+  {
+    step: 'accuracy',
+    situation: '공식 출처로 확인 불가한 주장',
+    pattern: 'This claim cannot be verified from official sources.',
+  },
+  {
+    step: 'accuracy',
+    situation: '날짜·수치 환각 및 공식 기록 모순',
+    pattern:
+      'Response [A/B] fabricates [an unverified date/figure] in the [second] bullet, which contradicts the official record.',
+  },
+  {
+    step: 'accuracy',
+    situation: '출처 간 상충 정보 단정',
+    pattern:
+      'Official sources report conflicting figures for [item], yet Response [A/B] presents an unverified number as fact.',
+  },
+  {
+    step: 'naturalness',
+    situation: '존댓말·반말 말투 불일치',
+    pattern:
+      'Response [A/B] has an inconsistent register, mixing polite endings with casual phrasing in the [second] bullet.',
+  },
+  {
+    step: 'naturalness',
+    situation: '어색한 직역투 표현',
+    pattern:
+      'In the [first] sentence, Response [A/B] uses an awkward literal translation that sounds unnatural in Korean.',
+  },
+  {
+    step: 'naturalness',
+    situation: '단위·화폐·날짜 현지화 미흡',
+    pattern:
+      'Response [A/B] fails to localize [units/currency/date format] for a Korean reader.',
+  },
+  {
+    step: 'naturalness',
+    situation: '양쪽 모두 결함이 있을 때 비교 우위',
+    pattern:
+      'Although Response [A/B] has a minor tone shift in the [third] bullet, it is still stronger than Response [B/A] because it avoids factual errors.',
+  },
+];
 
 const PRESET_DEFAULT_IDS = {
   all: new Set(['google-pure', 'naver-map', 'law-go-kr', 'stdict', 'wiki-ko']),
@@ -16,6 +196,7 @@ const PRESET_DEFAULT_IDS = {
 };
 
 let currentPreset = 'all';
+let currentTemplateFilter = 'all';
 let checkedLauncherIds = new Set(PRESET_DEFAULT_IDS.all);
 let constraints = createDefaultConstraints();
 
@@ -562,6 +743,163 @@ function updateCounter() {
   document.getElementById('m-paragraphs').textContent = String(metrics.paragraphs);
 }
 
+function switchSideTab(tabName) {
+  document.querySelectorAll('.side-tab').forEach((btn) => {
+    const isActive = btn.getAttribute('data-side-tab') === tabName;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-selected', String(isActive));
+  });
+
+  document.querySelectorAll('.side-tab-pane').forEach((pane) => {
+    const isTarget = pane.id === `side-panel-${tabName}`;
+    pane.classList.toggle('hidden', !isTarget);
+  });
+}
+
+function updateLinter() {
+  const input = document.getElementById('linter-input');
+  const summaryEl = document.getElementById('linter-summary');
+  const issuesEl = document.getElementById('linter-issues');
+  const text = input.value;
+  const result = lintRationale(text);
+
+  document.querySelectorAll('#linter-coverage .coverage-pill').forEach((pill) => {
+    const step = pill.getAttribute('data-step');
+    const covered = Boolean(step && result.coverage[step]);
+    pill.classList.toggle('covered', covered);
+  });
+
+  const { sentenceCount, errorCount, warningCount } = result.summary;
+  summaryEl.textContent = `문장 ${sentenceCount} · 오류 ${errorCount} · 스타일 경고 ${warningCount}`;
+  summaryEl.className = 'linter-summary';
+  if (sentenceCount > 0 && errorCount === 0 && warningCount === 0) {
+    summaryEl.classList.add('clean');
+  } else if (errorCount > 0) {
+    summaryEl.classList.add('has-errors');
+  } else if (warningCount > 0) {
+    summaryEl.classList.add('has-warnings');
+  }
+
+  issuesEl.replaceChildren();
+
+  if (text.trim().length === 0) {
+    issuesEl.append(
+      createEl(
+        'div',
+        'linter-empty',
+        '영문 Rationale 초안을 입력하면 문법·표기·DA 스타일 점검 결과가 여기에 표시됩니다.'
+      )
+    );
+    return;
+  }
+
+  if (result.issues.length === 0) {
+    issuesEl.append(
+      createEl(
+        'div',
+        'linter-pass',
+        '✅ 감지된 문법·표기·DA 스타일 규칙 위반이 없습니다. 4단 공식 커버리지도 함께 확인하세요.'
+      )
+    );
+    return;
+  }
+
+  const order = ['grammar', 'mechanics', 'style'];
+  for (const cat of order) {
+    const catIssues = result.issues.filter((item) => item.category === cat);
+    if (catIssues.length === 0) continue;
+
+    const group = createEl('div', 'linter-group');
+    group.append(
+      createEl('div', 'linter-group-title', `${CATEGORY_LABELS[cat]} (${catIssues.length})`)
+    );
+
+    for (const issue of catIssues) {
+      const card = createEl('article', `linter-issue-card ${issue.severity}`);
+      const head = createEl('div', 'linter-issue-head');
+
+      const sevBadge = createEl(
+        'span',
+        `issue-sev-badge ${issue.severity}`,
+        issue.severity === 'error' ? '오류' : '경고'
+      );
+      const sentBadge = createEl('span', 'issue-sent-badge', `문장 #${issue.sentenceIndex}`);
+      const matchCode = createEl('code', 'issue-match', issue.match);
+
+      head.append(sevBadge, sentBadge, matchCode);
+
+      const msgKo = createEl('p', 'issue-msg-ko', issue.messageKo);
+      const hintEn = createEl('p', 'issue-hint-en', issue.hintEn);
+
+      card.append(head, msgKo, hintEn);
+      group.append(card);
+    }
+
+    issuesEl.append(group);
+  }
+}
+
+function renderMistakes() {
+  const container = document.getElementById('mistakes-list');
+  container.replaceChildren();
+
+  for (const item of COMMON_MISTAKES) {
+    const card = createEl('article', 'mistake-card');
+    const title = createEl('h3', 'mistake-title', `${item.rank}. ${item.title}`);
+
+    const wrongRow = createEl('div', 'mistake-row wrong');
+    wrongRow.append(
+      createEl('span', 'mistake-mark', '❌'),
+      createEl('span', 'mistake-text', item.wrong)
+    );
+
+    const rightRow = createEl('div', 'mistake-row right');
+    rightRow.append(
+      createEl('span', 'mistake-mark', '✅'),
+      createEl('span', 'mistake-text', item.right)
+    );
+
+    const reason = createEl('p', 'mistake-reason', item.reason);
+
+    card.append(title, wrongRow, rightRow, reason);
+    container.append(card);
+  }
+}
+
+function renderTemplatePattern(patternText) {
+  const p = createEl('p', 'template-pattern');
+  const parts = patternText.split(/(\[[^\]]+\])/g);
+  for (const part of parts) {
+    if (part.startsWith('[') && part.endsWith(']')) {
+      p.append(createEl('span', 'template-slot', part));
+    } else if (part) {
+      p.append(document.createTextNode(part));
+    }
+  }
+  return p;
+}
+
+function renderTemplates() {
+  const container = document.getElementById('templates-list');
+  container.replaceChildren();
+
+  const items =
+    currentTemplateFilter === 'all'
+      ? SENTENCE_TEMPLATES
+      : SENTENCE_TEMPLATES.filter((t) => t.step === currentTemplateFilter);
+
+  for (const item of items) {
+    const card = createEl('article', 'template-card');
+    const head = createEl('div', 'template-card-head');
+    head.append(
+      createEl('span', `template-step-badge step-${item.step}`, STEP_META[item.step].label),
+      createEl('span', 'template-situation', item.situation)
+    );
+    card.append(head, renderTemplatePattern(item.pattern));
+    container.append(card);
+  }
+}
+
 function bindEvents() {
   document.getElementById('search-form').addEventListener('submit', runSearch);
   document.getElementById('query-input').addEventListener('input', renderLauncher);
@@ -579,6 +917,23 @@ function bindEvents() {
         btn.setAttribute('aria-selected', String(isActive));
       });
       renderLauncher();
+    });
+  });
+
+  document.querySelectorAll('.side-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const target = tab.getAttribute('data-side-tab') || 'routine';
+      switchSideTab(target);
+    });
+  });
+
+  document.querySelectorAll('#template-filters .filter-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      currentTemplateFilter = btn.getAttribute('data-step-filter') || 'all';
+      document.querySelectorAll('#template-filters .filter-pill').forEach((el) => {
+        el.classList.toggle('active', el === btn);
+      });
+      renderTemplates();
     });
   });
 
@@ -612,10 +967,19 @@ function bindEvents() {
     document.getElementById('counter-input').value = '';
     updateCounter();
   });
+
+  document.getElementById('linter-input').addEventListener('input', updateLinter);
+  document.getElementById('clear-linter-btn').addEventListener('click', () => {
+    document.getElementById('linter-input').value = '';
+    updateLinter();
+  });
 }
 
 bindEvents();
 renderLauncher();
 renderConstraints();
 updateCounter();
+updateLinter();
+renderMistakes();
+renderTemplates();
 void loadHealth();
