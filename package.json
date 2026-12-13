@@ -8,7 +8,7 @@
     "lint": "eslint \"apps/**/*.ts\" \"packages/**/*.ts\"",
     "test": "vitest run",
     "test:discord": "bun scripts/discord_smoke_test.ts",
-    "test:discord:clean": "bun scripts/discord_smoke_test.ts --cleanup",
+    "test:discord:clean": "bun artex_dump.ts && bun scripts/discord_smoke_test.ts --cleanup",
     "dev": "concurrently -c \"bgBlue.bold,bgMagenta.bold,bgGreen.bold\" -n \"OPS,MEDIA,DEV\" \"pnpm --filter @sonagi-bots/ops-bot dev\" \"pnpm --filter @sonagi-bots/media-bot dev\" \"pnpm --filter @sonagi-bots/dev-bot dev\"",
     "format": "prettier --write \"apps/**/*.ts\" \"packages/**/*.ts\""
   },
