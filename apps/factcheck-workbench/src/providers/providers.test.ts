@@ -330,9 +330,22 @@ describe('National Law Information Center (law.go.kr) provider', () => {
 });
 
 describe('NIKL Standard Korean Dictionary (stdict) provider', () => {
-  it('handles single-object channel.item and single sense', async () => {
-    const fetchMock = vi.fn<typeof fetch>(() =>
-      Promise.resolve(
+  it('calls migrated kdict endpoint with num=10 and Referer, handling single-object item and sense', async () => {
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      const url = new URL(getRequestUrl(input));
+      const headers = new Headers(init?.headers);
+
+      expect(`${url.origin}${url.pathname}`).toBe(
+        'https://kdict.korean.go.kr/standard/api/search.do'
+      );
+      expect(url.searchParams.get('key')).toBe('test-stdict');
+      expect(url.searchParams.get('req_type')).toBe('json');
+      expect(url.searchParams.get('q')).toBe('갈무리');
+      expect(url.searchParams.get('num')).toBe('10');
+      expect(headers.get('Accept')).toBe('application/json');
+      expect(headers.get('Referer')).toBe('https://check.sonagi.space/');
+
+      return Promise.resolve(
         jsonRes({
           channel: {
             item: {
@@ -340,13 +353,13 @@ describe('NIKL Standard Korean Dictionary (stdict) provider', () => {
               pos: '명사',
               sense: {
                 definition: '물건 따위를 잘 정리하거나 간수함.',
-                link: 'https://stdict.korean.go.kr/search/searchView.do?word_no=123',
+                link: 'https://kdict.korean.go.kr/standard/search/searchView.do?word_no=123',
               },
             },
           },
         })
-      )
-    );
+      );
+    });
 
     const result = await searchStdict(
       '갈무리',
@@ -359,12 +372,12 @@ describe('NIKL Standard Korean Dictionary (stdict) provider', () => {
         word: '갈무리',
         pos: '명사',
         definitions: ['물건 따위를 잘 정리하거나 간수함.'],
-        link: 'https://stdict.korean.go.kr/search/searchView.do?word_no=123',
+        link: 'https://kdict.korean.go.kr/standard/search/searchView.do?word_no=123',
       },
     ]);
   });
 
-  it('handles array channel.item and array sense', async () => {
+  it('handles array channel.item, array sense, and slices to top 5 items', async () => {
     const fetchMock = vi.fn<typeof fetch>(() =>
       Promise.resolve(
         jsonRes({
@@ -378,6 +391,11 @@ describe('NIKL Standard Korean Dictionary (stdict) provider', () => {
                   { definition: '배나무의 열매.' },
                 ],
               },
+              { word: '배2', pos: '명사', sense: { definition: '물 위에 떠서 다니는 탈것.' } },
+              { word: '배3', pos: '명사', sense: { definition: '곱절.' } },
+              { word: '배4', pos: '명사', sense: { definition: '네 번째 뜻.' } },
+              { word: '배5', pos: '명사', sense: { definition: '다섯 번째 뜻.' } },
+              { word: '배6', pos: '명사', sense: { definition: '여섯 번째 뜻.' } },
             ],
           },
         })
@@ -390,13 +408,32 @@ describe('NIKL Standard Korean Dictionary (stdict) provider', () => {
       { fetchFn: fetchMock }
     );
     expect(result.status).toBe('live');
+    expect(result.items).toHaveLength(5);
     expect(result.items[0].definitions).toHaveLength(2);
+  });
+
+  it('returns a clear error instead of crashing when API returns an empty HTTP 200 body', async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response('   \n', { status: 200 }))
+    );
+
+    const result = await searchStdict(
+      '갈무리',
+      { STDICT_API_KEY: 'test-stdict' },
+      { fetchFn: fetchMock }
+    );
+    expect(result.status).toBe('error');
+    expect(result.items).toEqual([]);
+    expect(result.message).toContain('빈 응답');
+    expect(result.message).not.toContain('Unexpected end of JSON input');
   });
 
   it('returns unconfigured fallback when STDICT_API_KEY is missing', async () => {
     const result = await searchStdict('갈무리', {});
     expect(result.status).toBe('unconfigured');
-    expect(result.fallbackUrl).toContain('stdict.korean.go.kr');
+    expect(result.fallbackUrl).toBe(
+      `https://kdict.korean.go.kr/standard/search/searchResult.do?searchKeyword=${encodeURIComponent('갈무리')}`
+    );
   });
 });
 

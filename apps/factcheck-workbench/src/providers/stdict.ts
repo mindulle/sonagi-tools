@@ -33,7 +33,7 @@ export async function searchStdict(
 ): Promise<ProviderResult<StdictItem>> {
   const trimmed = query.trim();
   const label = '국립국어원 표준국어대사전';
-  const fallbackUrl = `https://stdict.korean.go.kr/search/searchResult.do?searchKeyword=${encodeURIComponent(trimmed)}`;
+  const fallbackUrl = `https://kdict.korean.go.kr/standard/search/searchResult.do?searchKeyword=${encodeURIComponent(trimmed)}`;
   const fallbackLabel = '표준국어대사전에서 직접 검색';
 
   const apiKey = env.STDICT_API_KEY?.trim();
@@ -65,10 +65,11 @@ export async function searchStdict(
   const startedAt = Date.now();
 
   try {
-    const url = `https://stdict.korean.go.kr/api/search.do?key=${encodeURIComponent(apiKey)}&req_type=json&q=${encodeURIComponent(trimmed)}&num=5`;
+    const url = `https://kdict.korean.go.kr/standard/api/search.do?key=${encodeURIComponent(apiKey)}&req_type=json&q=${encodeURIComponent(trimmed)}&num=10`;
     const response = await fetchFn(url, {
       headers: {
         Accept: 'application/json',
+        Referer: 'https://check.sonagi.space/',
       },
       signal: options.signal,
     });
@@ -86,7 +87,21 @@ export async function searchStdict(
       };
     }
 
-    const data = (await response.json()) as StdictResponse;
+    const rawBody = await response.text();
+    if (!rawBody.trim()) {
+      return {
+        provider: 'stdict',
+        label,
+        status: 'error',
+        items: [],
+        fallbackUrl,
+        fallbackLabel,
+        message: '표준국어대사전 API가 빈 응답을 반환했습니다.',
+        elapsedMs: Date.now() - startedAt,
+      };
+    }
+
+    const data = JSON.parse(rawBody) as StdictResponse;
     const rawItems = toArray(data.channel?.item);
 
     const items: StdictItem[] = rawItems

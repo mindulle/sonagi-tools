@@ -71,7 +71,7 @@ export function buildLauncherUrls(query: string, preset: PresetKey = 'all'): Lau
       id: 'stdict',
       label: '표준국어대사전',
       category: '한국사·국어',
-      url: `https://stdict.korean.go.kr/search/searchResult.do?searchKeyword=${encoded}`,
+      url: `https://kdict.korean.go.kr/standard/search/searchResult.do?searchKeyword=${encoded}`,
       description: '국립국어원 공식 표준어·뜻풀이·맞춤법 검색',
       defaultChecked: defaults.has('stdict'),
     },

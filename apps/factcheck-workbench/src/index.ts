@@ -58,7 +58,7 @@ function buildHealthResponse(env: Env): HealthResponse {
         label: '국립국어원 표준국어대사전',
         configured: Boolean(env.STDICT_API_KEY?.trim()),
         requiresKey: true,
-        docsUrl: 'https://stdict.korean.go.kr/openapi/openApiInfo.do',
+        docsUrl: 'https://kdict.korean.go.kr/standard/openapi/openApiInfo.do',
       },
     ],
   };

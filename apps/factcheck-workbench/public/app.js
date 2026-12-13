@@ -239,7 +239,7 @@ function buildLauncherItems(query, preset) {
     {
       id: 'stdict',
       label: '표준국어대사전',
-      url: `https://stdict.korean.go.kr/search/searchResult.do?searchKeyword=${encoded}`,
+      url: `https://kdict.korean.go.kr/standard/search/searchResult.do?searchKeyword=${encoded}`,
       defaultChecked: defaults.has('stdict'),
     },
     {
