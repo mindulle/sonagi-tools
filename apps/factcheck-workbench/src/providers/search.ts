@@ -105,7 +105,7 @@ function buildTasksForPreset(
   const stdictTask: ProviderTask = {
     provider: 'stdict',
     label: '국립국어원 표준국어대사전',
-    fallbackUrl: `https://stdict.korean.go.kr/search/searchResult.do?searchKeyword=${enc}`,
+    fallbackUrl: `https://kdict.korean.go.kr/standard/search/searchResult.do?searchKeyword=${enc}`,
     fallbackLabel: '표준국어대사전에서 직접 검색',
     run: (signal) => searchStdict(query, env, { fetchFn, signal }),
   };

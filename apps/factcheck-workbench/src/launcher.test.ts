@@ -13,7 +13,7 @@ describe('launcher URL builder', () => {
     expect(byId.get('kakao-map')?.url).toBe(`https://map.kakao.com/?q=${encoded}`);
     expect(byId.get('law-go-kr')?.url).toBe(`https://www.law.go.kr/lsSc.do?query=${encoded}`);
     expect(byId.get('stdict')?.url).toBe(
-      `https://stdict.korean.go.kr/search/searchResult.do?searchKeyword=${encoded}`
+      `https://kdict.korean.go.kr/standard/search/searchResult.do?searchKeyword=${encoded}`
     );
     expect(byId.get('encykorea')?.url).toBe(
       `https://encykorea.aks.ac.kr/Search/List?searchKeyword=${encoded}`

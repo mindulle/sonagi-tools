@@ -8,7 +8,7 @@ KAKAO_REST_API_KEY=
 # Official National Law Information Center DRF API OC ID (https://open.law.go.kr)
 LAW_OC=
 
-# Official NIKL Standard Korean Dictionary Open API Key (https://stdict.korean.go.kr)
+# Official NIKL Standard Korean Dictionary Open API Key (https://kdict.korean.go.kr/standard)
 STDICT_API_KEY=
 
 # Official Naver Open API (https://developers.naver.com) — Optional

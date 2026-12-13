@@ -22,7 +22,11 @@ describe('Worker HTTP router & Quota Guard', () => {
     expect(providers.get('wikipedia')).toMatchObject({ configured: true, requiresKey: false });
     expect(providers.get('kakao-local')).toMatchObject({ configured: true, requiresKey: true });
     expect(providers.get('law')).toMatchObject({ configured: false, requiresKey: true });
-    expect(providers.get('stdict')).toMatchObject({ configured: false, requiresKey: true });
+    expect(providers.get('stdict')).toMatchObject({
+      configured: false,
+      requiresKey: true,
+      docsUrl: 'https://kdict.korean.go.kr/standard/openapi/openApiInfo.do',
+    });
     expect(providers.get('naver-search')).toMatchObject({ configured: false, requiresKey: true });
   });
 

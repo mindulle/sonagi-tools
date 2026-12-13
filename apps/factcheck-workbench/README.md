@@ -17,7 +17,7 @@
   - Google 순수 웹 (`&udm=14`로 AI Overview 비활성화)
   - 네이버 지도, 카카오맵
   - 국가법령정보센터 (`law.go.kr`)
-  - 국립국어원 표준국어대사전 (`stdict.korean.go.kr`)
+  - 국립국어원 표준국어대사전 (`kdict.korean.go.kr/standard`)
   - 한국민족문화대백과사전 (`encykorea.aks.ac.kr`)
   - 위키백과 (KO / EN)
 - **AI-Free 평가 루틴 사이드 패널 (100% 클라이언트 결정론적 JS):**
@@ -52,7 +52,7 @@
    - 발급처: [국가법령정보 공동활용 (open.law.go.kr)](https://open.law.go.kr)
    - 회원가입 후 Open API 신청 → 승인된 **이메일 아이디(`@` 앞부분)** 를 `LAW_OC` 값으로 설정
 3. **국립국어원 표준국어대사전 API (`STDICT_API_KEY`)**
-   - 발급처: [표준국어대사전 Open API](https://stdict.korean.go.kr/openapi/openApiInfo.do)
+   - 발급처: [표준국어대사전 Open API](https://kdict.korean.go.kr/standard/openapi/openApiInfo.do)
    - 로그인 후 API 키 발급 신청 → 즉시 발급된 인증키 복사
 4. **네이버 Open API (`NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`) — 선택**
    - 발급처: [Naver Developers](https://developers.naver.com)
