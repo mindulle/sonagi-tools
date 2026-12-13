@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fact-Check Workbench · 0% AI 공식 출처 검증</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <span class="brand-badge">0% AI · ZERO LLM</span>
+          <h1>Fact-Check Workbench</h1>
+          <p class="subtitle">공식 Open API · 1차 출처 탭 런처 · 결정론적 평가 루틴</p>
+        </div>
+        <div id="health-strip" class="health-strip" aria-live="polite">
+          <span class="health-pill muted">API 상태 확인 중…</span>
+        </div>
+      </div>
+    </header>
+
+    <section id="access-banner" class="access-banner hidden" aria-live="polite">
+      <div class="access-banner-inner">
+        <span class="access-label">🔐 Quota Guard 활성됨 — <code>X-Workbench-Key</code> 필요</span>
+        <div class="access-controls">
+          <input
+            id="access-key-input"
+            type="password"
+            autocomplete="off"
+            placeholder="액세스 키 입력 (로컬 브라우저에만 저장)"
+            aria-label="Workbench Access Key"
+          />
+          <button id="access-key-save" type="button" class="btn btn-primary btn-sm">저장</button>
+          <button id="access-key-clear" type="button" class="btn btn-ghost btn-sm">지우기</button>
+        </div>
+      </div>
+    </section>
+
+    <main class="layout">
+      <div class="primary-column">
+        <!-- Unified Query Bar & Category Presets -->
+        <section class="panel search-panel" aria-label="통합 검색 및 프리셋">
+          <form id="search-form" class="search-form">
+            <label for="query-input" class="sr-only">검증할 검색어</label>
+            <input
+              id="query-input"
+              type="search"
+              placeholder="예: 경복궁, 개인정보 보호법, 갈무리, Cloudflare Workers"
+              autocomplete="off"
+              autofocus
+            />
+            <button id="search-submit" type="submit" class="btn btn-primary">
+              공식 API 조회
+            </button>
+          </form>
+
+          <div id="preset-tabs" class="preset-tabs" role="tablist" aria-label="카테고리 프리셋">
+            <button type="button" role="tab" class="preset-tab active" data-preset="all" aria-selected="true">전체</button>
+            <button type="button" role="tab" class="preset-tab" data-preset="place" aria-selected="false">장소·교통</button>
+            <button type="button" role="tab" class="preset-tab" data-preset="law" aria-selected="false">법령·공공</button>
+            <button type="button" role="tab" class="preset-tab" data-preset="korean" aria-selected="false">한국사·국어</button>
+            <button type="button" role="tab" class="preset-tab" data-preset="tech" aria-selected="false">IT·글로벌</button>
+          </div>
+        </section>
+
+        <!-- Level 1: 1-Click Official Tab Launcher -->
+        <section class="panel launcher-panel" aria-label="1-Click 공식 사이트 탭 런처">
+          <div class="panel-header">
+            <div>
+              <h2>Level 1 · 1-Click 공식 사이트 런처</h2>
+              <p class="panel-desc">API 키 없이 즉시 동작 · Google은 <code>&amp;udm=14</code>로 AI Overview 비활성화</p>
+            </div>
+            <div class="launcher-actions">
+              <button id="open-selected-tabs" type="button" class="btn btn-secondary btn-sm">
+                선택 탭 일괄 열기
+              </button>
+            </div>
+          </div>
+          <p id="popup-hint" class="inline-hint hidden" role="status"></p>
+          <div id="launcher-grid" class="launcher-grid"></div>
+        </section>
+
+        <!-- Level 2: Live Primary-Source Results -->
+        <section class="panel results-panel" aria-label="Level 2 공식 Open API 결과">
+          <div class="panel-header">
+            <div>
+              <h2>Level 2 · 공식 Open API 1차 출처 결과</h2>
+              <p class="panel-desc">Wikipedia는 키 없이 즉시 LIVE · 그 외 공식 API는 키 설정 시 실시간 연동</p>
+            </div>
+            <span id="results-meta" class="meta-text">대기 중</span>
+          </div>
+
+          <div id="results-notice" class="notice-box hidden" role="status"></div>
+          <div id="results-container" class="results-grid">
+            <div class="empty-state">
+              검색어를 입력하고 <strong>공식 API 조회</strong>를 누르면 1차 출처 결과가 여기에 표시됩니다.
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- AI-Free Exam Routine Side Panel -->
+      <aside class="side-column" aria-label="AI-Free 평가 루틴 사이드 패널">
+        <!-- 1. Prompt Constraint Checklist -->
+        <section class="panel side-panel">
+          <div class="panel-header compact">
+            <h2>1. 제약조건 체크리스트 (A vs B)</h2>
+            <div class="side-actions">
+              <button id="add-constraint-btn" type="button" class="btn btn-ghost btn-xs">+ 추가</button>
+              <button id="reset-constraints-btn" type="button" class="btn btn-ghost btn-xs">초기화</button>
+            </div>
+          </div>
+          <p class="panel-desc">최대 6개 제약 · 클릭하여 <code>미확인 → 지킴 → 위반</code> 순환</p>
+          <div id="constraint-summary" class="constraint-summary"></div>
+          <div id="constraint-list" class="constraint-list"></div>
+        </section>
+
+        <!-- 2. Deterministic Format Counter -->
+        <section class="panel side-panel">
+          <div class="panel-header compact">
+            <h2>2. 결정론적 형식 카운터</h2>
+            <button id="clear-counter-btn" type="button" class="btn btn-ghost btn-xs">지우기</button>
+          </div>
+          <textarea
+            id="counter-input"
+            rows="6"
+            placeholder="응답 초안을 붙여넣으면 글자수·단어·문장·불릿·문단을 즉시 계산합니다. (100% 로컬 JS)"
+            aria-label="형식 카운터 입력창"
+          ></textarea>
+          <dl class="metrics-grid">
+            <div class="metric-box">
+              <dt>글자 (공백 포함)</dt>
+              <dd id="m-chars-with">0</dd>
+            </div>
+            <div class="metric-box">
+              <dt>글자 (공백 제외)</dt>
+              <dd id="m-chars-without">0</dd>
+            </div>
+            <div class="metric-box">
+              <dt>단어</dt>
+              <dd id="m-words">0</dd>
+            </div>
+            <div class="metric-box">
+              <dt>문장</dt>
+              <dd id="m-sentences">0</dd>
+            </div>
+            <div class="metric-box">
+              <dt>불릿 항목</dt>
+              <dd id="m-bullets">0</dd>
+            </div>
+            <div class="metric-box">
+              <dt>문단</dt>
+              <dd id="m-paragraphs">0</dd>
+            </div>
+          </dl>
+        </section>
+
+        <!-- 3. English Rationale Reference Card (View-only) -->
+        <section class="panel side-panel rationale-card">
+          <div class="panel-header compact">
+            <h2>3. English Rationale Reference</h2>
+            <span class="view-only-badge">View-only</span>
+          </div>
+          <div class="formula-box">
+            <strong>4-Step Formula:</strong>
+            <span>Conclusion → Instruction check → Accuracy → Naturalness</span>
+          </div>
+          <table class="reference-table">
+            <thead>
+              <tr>
+                <th>오류 유형</th>
+                <th>참고 표현</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>말투 불일치</td>
+                <td>inconsistent register / mixes formal and informal tone</td>
+              </tr>
+              <tr>
+                <td>직역체</td>
+                <td>awkward literal translation / unnatural Korean phrasing</td>
+              </tr>
+              <tr>
+                <td>부정 제약 위반</td>
+                <td>violates the negative constraint by including...</td>
+              </tr>
+              <tr>
+                <td>근거 없는 주장</td>
+                <td>unsupported claim; cannot be verified from official sources</td>
+              </tr>
+              <tr>
+                <td>필수 정보 누락</td>
+                <td>omits a required detail explicitly requested in the prompt</td>
+              </tr>
+              <tr>
+                <td>단위·현지화 미흡</td>
+                <td>fails to localize units, currency, or date conventions</td>
+              </tr>
+              <tr>
+                <td>형식 위반</td>
+                <td>does not follow the requested format, length, or list structure</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </aside>
+    </main>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

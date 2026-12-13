@@ -1,0 +1,20 @@
+# Copy this file to .dev.vars for local `wrangler dev` testing.
+# Never commit .dev.vars or real API keys.
+# For production, configure secrets via: `wrangler secret put <KEY_NAME>`
+
+# Official Kakao Local Keyword Search API (https://developers.kakao.com)
+KAKAO_REST_API_KEY=
+
+# Official National Law Information Center DRF API OC ID (https://open.law.go.kr)
+LAW_OC=
+
+# Official NIKL Standard Korean Dictionary Open API Key (https://stdict.korean.go.kr)
+STDICT_API_KEY=
+
+# Official Naver Open API (https://developers.naver.com) — Optional
+NAVER_CLIENT_ID=
+NAVER_CLIENT_SECRET=
+
+# Optional Quota Guard: when set, /api/* (except /api/health) requires X-Workbench-Key header.
+# Leave empty in local dev to allow open access.
+WORKBENCH_ACCESS_KEY=
