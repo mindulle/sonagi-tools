@@ -658,11 +658,36 @@ async function loadHealth() {
     }
 
     strip.replaceChildren();
-    for (const provider of data.providers || []) {
+    strip.classList.remove('expanded');
+    const providers = data.providers || [];
+    const liveCount = providers.filter((p) => p.configured).length;
+    const totalCount = providers.length;
+
+    const toggleBtn = createEl(
+      'button',
+      `health-summary-toggle ${liveCount > 0 ? 'live' : 'unconfigured'}`,
+      `API ${liveCount}/${totalCount} LIVE ▾`
+    );
+    toggleBtn.type = 'button';
+    toggleBtn.setAttribute('aria-expanded', 'false');
+    toggleBtn.setAttribute('aria-controls', 'health-pills-list');
+
+    const pillsList = createEl('div', 'health-pills-list');
+    pillsList.id = 'health-pills-list';
+
+    for (const provider of providers) {
       const text = provider.configured ? `${provider.label}: LIVE` : `${provider.label}: 키 미설정`;
       const cls = provider.configured ? 'health-pill live' : 'health-pill unconfigured';
-      strip.append(createEl('span', cls, text));
+      pillsList.append(createEl('span', cls, text));
     }
+
+    toggleBtn.addEventListener('click', () => {
+      const expanded = strip.classList.toggle('expanded');
+      toggleBtn.setAttribute('aria-expanded', String(expanded));
+      toggleBtn.textContent = `API ${liveCount}/${totalCount} LIVE ${expanded ? '▴' : '▾'}`;
+    });
+
+    strip.append(toggleBtn, pillsList);
   } catch {
     strip.replaceChildren(createEl('span', 'health-pill muted', 'Level 1 오프라인 모드'));
   }
