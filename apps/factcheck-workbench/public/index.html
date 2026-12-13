@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
     <title>Fact-Check Workbench · 0% AI 공식 출처 검증</title>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -37,7 +38,25 @@
 
     <section id="access-banner" class="access-banner hidden" aria-live="polite">
       <div class="access-banner-inner">
-        <span class="access-label">🔐 Quota Guard 활성됨 — <code>X-Workbench-Key</code> 필요</span>
+        <span class="access-label">
+          <svg
+            class="access-icon"
+            viewBox="0 0 14 14"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <rect x="2" y="6" width="10" height="6.5" rx="1.5" />
+            <path d="M4.5 6V4.25a2.5 2.5 0 0 1 5 0V6" />
+          </svg>
+          Quota Guard 활성됨 — <code>X-Workbench-Key</code> 필요
+        </span>
         <div class="access-controls">
           <input
             id="access-key-input"
@@ -46,7 +65,7 @@
             placeholder="액세스 키 입력 (로컬 브라우저에만 저장)"
             aria-label="Workbench Access Key"
           />
-          <button id="access-key-save" type="button" class="btn btn-primary btn-sm">저장</button>
+          <button id="access-key-save" type="button" class="btn btn-secondary btn-sm">저장</button>
           <button id="access-key-clear" type="button" class="btn btn-ghost btn-sm">지우기</button>
         </div>
       </div>
@@ -61,21 +80,59 @@
             <input
               id="query-input"
               type="search"
-              placeholder="예: 경복궁, 개인정보 보호법, 갈무리, Cloudflare Workers"
+              placeholder="예: 경복궁, 개인정보 보호법, 갈무리"
               autocomplete="off"
               autofocus
             />
-            <button id="search-submit" type="submit" class="btn btn-primary">
-              공식 API 조회
-            </button>
+            <button id="search-submit" type="submit" class="btn btn-primary">공식 API 조회</button>
           </form>
 
           <div id="preset-tabs" class="preset-tabs" role="tablist" aria-label="카테고리 프리셋">
-            <button type="button" role="tab" class="preset-tab active" data-preset="all" aria-selected="true">전체</button>
-            <button type="button" role="tab" class="preset-tab" data-preset="place" aria-selected="false">장소·교통</button>
-            <button type="button" role="tab" class="preset-tab" data-preset="law" aria-selected="false">법령·공공</button>
-            <button type="button" role="tab" class="preset-tab" data-preset="korean" aria-selected="false">한국사·국어</button>
-            <button type="button" role="tab" class="preset-tab" data-preset="tech" aria-selected="false">IT·글로벌</button>
+            <button
+              type="button"
+              role="tab"
+              class="preset-tab active"
+              data-preset="all"
+              aria-selected="true"
+            >
+              전체
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="preset-tab"
+              data-preset="place"
+              aria-selected="false"
+            >
+              장소·교통
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="preset-tab"
+              data-preset="law"
+              aria-selected="false"
+            >
+              법령·공공
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="preset-tab"
+              data-preset="korean"
+              aria-selected="false"
+            >
+              한국사·국어
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="preset-tab"
+              data-preset="tech"
+              aria-selected="false"
+            >
+              IT·글로벌
+            </button>
           </div>
         </section>
 
@@ -84,7 +141,9 @@
           <div class="panel-header">
             <div>
               <h2>Level 1 · 1-Click 공식 사이트 런처</h2>
-              <p class="panel-desc">API 키 없이 즉시 동작 · Google은 <code>&amp;udm=14</code>로 AI Overview 비활성화</p>
+              <p class="panel-desc">
+                API 키 없이 즉시 동작 · Google은 <code>&amp;udm=14</code>로 AI Overview 비활성화
+              </p>
             </div>
             <div class="launcher-actions">
               <button id="open-selected-tabs" type="button" class="btn btn-secondary btn-sm">
@@ -101,7 +160,9 @@
           <div class="panel-header">
             <div>
               <h2>Level 2 · 공식 Open API 1차 출처 결과</h2>
-              <p class="panel-desc">Wikipedia는 키 없이 즉시 LIVE · 그 외 공식 API는 키 설정 시 실시간 연동 · 자체 SearXNG(<code>SEARXNG_BASE_URL</code>) 설정 시 일반 웹 메타검색 LIVE</p>
+              <p class="panel-desc">
+                Wikipedia는 키 없이 즉시 LIVE · 공식 API 및 자체 SearXNG 메타검색 실시간 연동
+              </p>
             </div>
             <span id="results-meta" class="meta-text">대기 중</span>
           </div>
@@ -109,7 +170,8 @@
           <div id="results-notice" class="notice-box hidden" role="status"></div>
           <div id="results-container" class="results-grid">
             <div class="empty-state">
-              검색어를 입력하고 <strong>공식 API 조회</strong>를 누르면 1차 출처 결과가 여기에 표시됩니다.
+              검색어를 입력하고 <strong>공식 API 조회</strong>를 누르면 1차 출처 결과가 여기에
+              표시됩니다.
             </div>
           </div>
         </section>
@@ -167,11 +229,17 @@
             <div class="panel-header compact">
               <h2>1. 제약조건 체크리스트 (A vs B)</h2>
               <div class="side-actions">
-                <button id="add-constraint-btn" type="button" class="btn btn-ghost btn-xs">+ 추가</button>
-                <button id="reset-constraints-btn" type="button" class="btn btn-ghost btn-xs">초기화</button>
+                <button id="add-constraint-btn" type="button" class="btn btn-ghost btn-xs">
+                  + 추가
+                </button>
+                <button id="reset-constraints-btn" type="button" class="btn btn-ghost btn-xs">
+                  초기화
+                </button>
               </div>
             </div>
-            <p class="panel-desc">최대 6개 제약 · 클릭하여 <code>미확인 → 지킴 → 위반</code> 순환</p>
+            <p class="panel-desc">
+              최대 6개 제약 · 클릭하여 <code>미확인 → 지킴 → 위반</code> 순환
+            </p>
             <div id="constraint-summary" class="constraint-summary"></div>
             <div id="constraint-list" class="constraint-list"></div>
           </section>
@@ -180,7 +248,9 @@
           <section class="panel side-panel">
             <div class="panel-header compact">
               <h2>2. 결정론적 형식 카운터</h2>
-              <button id="clear-counter-btn" type="button" class="btn btn-ghost btn-xs">지우기</button>
+              <button id="clear-counter-btn" type="button" class="btn btn-ghost btn-xs">
+                지우기
+              </button>
             </div>
             <textarea
               id="counter-input"
@@ -225,7 +295,9 @@
                 <h2>영문법 · 스타일 린터</h2>
                 <span class="view-only-badge">0% AI · 수동 수정</span>
               </div>
-              <button id="clear-linter-btn" type="button" class="btn btn-ghost btn-xs">지우기</button>
+              <button id="clear-linter-btn" type="button" class="btn btn-ghost btn-xs">
+                지우기
+              </button>
             </div>
             <p class="panel-desc">
               100% 로컬 규칙 엔진 · 자동 수정 없이 오류 위치와 한국어 힌트만 표시합니다.
@@ -248,9 +320,7 @@
               </div>
             </div>
 
-            <div id="linter-summary" class="linter-summary">
-              문장 0 · 오류 0 · 스타일 경고 0
-            </div>
+            <div id="linter-summary" class="linter-summary">문장 0 · 오류 0 · 스타일 경고 0</div>
 
             <div id="linter-issues" class="linter-issues" aria-live="polite">
               <div class="linter-empty">
@@ -285,12 +355,25 @@
               <span>Conclusion → Instruction check → Accuracy → Naturalness</span>
             </div>
 
-            <div id="template-filters" class="template-filters" role="group" aria-label="4단 공식 필터">
+            <div
+              id="template-filters"
+              class="template-filters"
+              role="group"
+              aria-label="4단 공식 필터"
+            >
               <button type="button" class="filter-pill active" data-step-filter="all">전체</button>
-              <button type="button" class="filter-pill" data-step-filter="conclusion">① 결론</button>
-              <button type="button" class="filter-pill" data-step-filter="instructions">② 지시·형식·부정</button>
-              <button type="button" class="filter-pill" data-step-filter="accuracy">③ 사실·환각·확인불가</button>
-              <button type="button" class="filter-pill" data-step-filter="naturalness">④ 어조·직역투·양쪽 결함</button>
+              <button type="button" class="filter-pill" data-step-filter="conclusion">
+                ① 결론
+              </button>
+              <button type="button" class="filter-pill" data-step-filter="instructions">
+                ② 지시·형식·부정
+              </button>
+              <button type="button" class="filter-pill" data-step-filter="accuracy">
+                ③ 사실·환각·확인불가
+              </button>
+              <button type="button" class="filter-pill" data-step-filter="naturalness">
+                ④ 어조·직역투·양쪽 결함
+              </button>
             </div>
 
             <div id="templates-list" class="templates-list"></div>
