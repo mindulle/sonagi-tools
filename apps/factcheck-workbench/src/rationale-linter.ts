@@ -154,6 +154,16 @@ const AI_CLICHE_PATTERN =
 const WEAK_PASSIVE_PATTERN =
   /\b(was\s+made\s+by|is\s+violated\s+by|was\s+omitted\s+by|was\s+broken\s+by)\b/gi;
 
+const MISUSED_OTHERWISE_PATTERN = /^(?:[-*•·]\s+|\d+[.)]\s+)?otherwise,/i;
+
+const EXCEPT_ONLY_ORDINAL_PATTERN =
+  /\bexcept\s+only\b|\b(?:except|follows|meets|misses|violates)\s+(?:for\s+)?(?:1st|2nd|3rd|\d+th|first|second|third|fourth)\s+(?:condition|constraint|bullet|sentence)\b/gi;
+
+const ABSTRACT_CONDITION_SUMMARY_PATTERN =
+  /\b(?:matches|meets|follows|breaks|violates)\s+\d+\s+(?:of\s+(?:all\s+of\s+)?)?(?:the\s+)?\d*\s*conditions?\b/gi;
+
+const LOWERCASE_RESPONSE_LABEL_PATTERN = /\bresponse\s+[ab]\b/g;
+
 const COVERAGE_RESPONSE_PATTERN = /\bresponse\s+[ab]\b/i;
 const COVERAGE_CONCLUSION_TERM_PATTERN =
   /\b(?:better|safer|stronger|more\s+accurate|preferred|choice)\b/i;
@@ -264,6 +274,25 @@ function checkLowercaseStart(sentence: string, sentenceIndex: number): Rationale
     sentenceIndex,
     messageKo: '문장 첫 글자는 대문자로 시작해야 합니다.',
     hintEn: `Capitalize "${match[1]}" at the start of the sentence.`,
+  };
+}
+
+function checkMisusedOtherwise(sentence: string, sentenceIndex: number): RationaleIssue | null {
+  const match = sentence.match(MISUSED_OTHERWISE_PATTERN);
+  if (!match) {
+    return null;
+  }
+
+  return {
+    id: 'misused-otherwise',
+    category: 'style',
+    severity: 'warning',
+    match: match[0].trim(),
+    sentenceIndex,
+    messageKo:
+      '"Otherwise"는 "그렇지 않으면"이라는 뜻입니다. Response A와 B를 비교·대조할 때는 "In contrast," 또는 "On the other hand,"를 쓰세요.',
+    hintEn:
+      'Replace "Otherwise," with "In contrast," or "On the other hand," when contrasting Response A and Response B.',
   };
 }
 
@@ -454,6 +483,11 @@ export function lintRationale(rawText: string): RationaleLintResult {
         issues.push(lowerIssue);
       }
 
+      const otherwiseIssue = checkMisusedOtherwise(sentence, sentenceIndex);
+      if (otherwiseIssue) {
+        issues.push(otherwiseIssue);
+      }
+
       const urlMasked = maskUrlsWithSpaces(sentence);
 
       checkRegexRule(urlMasked, REPEATED_WORD_PATTERN, sentenceIndex, issues, {
@@ -462,6 +496,14 @@ export function lintRationale(rawText: string): RationaleLintResult {
         severity: 'error',
         messageKo: '같은 단어가 연속으로 중복되었습니다.',
         hintEn: 'Remove the duplicated consecutive word.',
+      });
+
+      checkRegexRule(urlMasked, LOWERCASE_RESPONSE_LABEL_PATTERN, sentenceIndex, issues, {
+        id: 'lowercase-response-label',
+        category: 'mechanics',
+        severity: 'error',
+        messageKo: '응답 라벨은 항상 "Response A" / "Response B"처럼 대문자로 통일하세요.',
+        hintEn: 'Capitalize the response label ("Response A" / "Response B").',
       });
 
       checkArticles(sentence, sentenceIndex, issues);
@@ -493,6 +535,15 @@ export function lintRationale(rawText: string): RationaleLintResult {
         hintEn: 'Use the transitive verb directly without "about" or "with".',
       });
 
+      checkRegexRule(urlMasked, EXCEPT_ONLY_ORDINAL_PATTERN, sentenceIndex, issues, {
+        id: 'except-only-ordinal',
+        category: 'grammar',
+        severity: 'error',
+        messageKo:
+          '조건·불릿을 지목할 때는 "except for the third condition"처럼 "the"를 붙이고, "except only"처럼 중복된 한정어를 쓰지 마세요.',
+        hintEn: 'Use "except for the third condition" (add "the", drop redundant "only").',
+      });
+
       checkSpacing(sentence, sentenceIndex, issues);
 
       checkRegexRule(urlMasked, SUBJECTIVE_HEDGING_PATTERN, sentenceIndex, issues, {
@@ -509,6 +560,16 @@ export function lintRationale(rawText: string): RationaleLintResult {
         severity: 'warning',
         messageKo: '모호하거나 과장된 강조어 대신 구체적 사실과 오류 위치를 명시하세요.',
         hintEn: 'Avoid vague intensifiers; cite specific facts, constraints, or phrasing.',
+      });
+
+      checkRegexRule(urlMasked, ABSTRACT_CONDITION_SUMMARY_PATTERN, sentenceIndex, issues, {
+        id: 'abstract-condition-summary',
+        category: 'style',
+        severity: 'warning',
+        messageKo:
+          '숫자만 나열한 조건 요약("matches 2 of the 3 conditions")은 DA 리뷰어가 반려합니다. 어떤 구체적 사실·단어·형식 규칙이 깨졌는지 명시하세요.',
+        hintEn:
+          'Replace the number-only summary with the concrete fact, banned word, or format rule that was broken.',
       });
 
       checkRegexRule(urlMasked, AI_CLICHE_PATTERN, sentenceIndex, issues, {

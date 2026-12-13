@@ -1065,6 +1065,12 @@ summary:focus-visible {
   white-space: nowrap;
 }
 
+/* Long English term cells must wrap on narrow viewports (no horizontal overflow) */
+.reference-table--wrap-labels td:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Side Panel Tabs — flat underline strip (compact, no heavy outlined boxes) */
 .side-tabs-bar {
   display: grid;

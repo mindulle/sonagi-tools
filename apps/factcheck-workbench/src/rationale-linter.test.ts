@@ -185,6 +185,85 @@ describe('deterministic English rationale linter', () => {
     });
   });
 
+  describe('Korean-pitfall deterministic rules', () => {
+    it('flags Otherwise used for contrast and accepts In contrast / On the other hand', () => {
+      const flagged = lintRationale(
+        'Otherwise, Response B omits the closing date. Response A is better.'
+      );
+      const otherwiseIssues = flagged.issues.filter((i) => i.id === 'misused-otherwise');
+      expect(otherwiseIssues).toHaveLength(1);
+      expect(otherwiseIssues[0]).toMatchObject({
+        category: 'style',
+        severity: 'warning',
+        match: 'Otherwise,',
+        sentenceIndex: 1,
+      });
+
+      const clean = lintRationale(
+        'In contrast, Response A follows the format. On the other hand, Response B omits the closing date.'
+      );
+      expect(clean.issues.filter((i) => i.id === 'misused-otherwise')).toHaveLength(0);
+    });
+
+    it('flags "except only" and a missing "the" before ordinal conditions', () => {
+      const flagged = lintRationale(
+        'Response B violates the format except only in the third bullet. Response A follows second condition. Response B misses third constraint.'
+      );
+      const ordinalIssues = flagged.issues.filter((i) => i.id === 'except-only-ordinal');
+      expect(ordinalIssues).toHaveLength(3);
+      expect(ordinalIssues.map((i) => i.match)).toEqual([
+        'except only',
+        'follows second condition',
+        'misses third constraint',
+      ]);
+      expect(ordinalIssues.every((i) => i.category === 'grammar' && i.severity === 'error')).toBe(
+        true
+      );
+
+      const clean = lintRationale(
+        'Response A follows the second condition. Response B violates the format except for the third condition.'
+      );
+      expect(clean.issues.filter((i) => i.id === 'except-only-ordinal')).toHaveLength(0);
+    });
+
+    it('flags number-only condition summaries and leaves concrete descriptions clean', () => {
+      const flagged = lintRationale(
+        'Response B violates 2 of the 3 conditions. Response A meets 1 condition only.'
+      );
+      const summaryIssues = flagged.issues.filter((i) => i.id === 'abstract-condition-summary');
+      expect(summaryIssues).toHaveLength(2);
+      expect(summaryIssues.map((i) => i.match)).toEqual([
+        'violates 2 of the 3 conditions',
+        'meets 1 condition',
+      ]);
+      expect(summaryIssues.every((i) => i.category === 'style' && i.severity === 'warning')).toBe(
+        true
+      );
+
+      const clean = lintRationale(
+        'Response B violates the third condition by using a banned word. Response A states an incorrect opening year.'
+      );
+      expect(clean.issues.filter((i) => i.id === 'abstract-condition-summary')).toHaveLength(0);
+    });
+
+    it('flags lowercase response labels but not capitalized labels or URLs', () => {
+      const flagged = lintRationale(
+        'In contrast, response a omits the date, while response b is accurate.'
+      );
+      const labelIssues = flagged.issues.filter((i) => i.id === 'lowercase-response-label');
+      expect(labelIssues).toHaveLength(2);
+      expect(labelIssues.map((i) => i.match)).toEqual(['response a', 'response b']);
+      expect(labelIssues.every((i) => i.category === 'mechanics' && i.severity === 'error')).toBe(
+        true
+      );
+
+      const clean = lintRationale(
+        'Response A is accurate. Response B omits the date. See https://x.dev/response a for details.'
+      );
+      expect(clean.issues.filter((i) => i.id === 'lowercase-response-label')).toHaveLength(0);
+    });
+  });
+
   describe('4-step coverage indicators', () => {
     it('detects each coverage step independently', () => {
       const onlyConclusion = lintRationale('Response A is better.');
