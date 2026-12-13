@@ -132,3 +132,36 @@ export interface TextMetrics {
   bulletItems: number;
   paragraphs: number;
 }
+
+export type RationaleIssueCategory = 'grammar' | 'style' | 'mechanics';
+
+export type RationaleIssueSeverity = 'error' | 'warning';
+
+export interface RationaleIssue {
+  id: string;
+  category: RationaleIssueCategory;
+  severity: RationaleIssueSeverity;
+  match: string;
+  sentenceIndex: number;
+  messageKo: string;
+  hintEn: string;
+}
+
+export interface RationaleCoverage {
+  conclusion: boolean;
+  instructions: boolean;
+  accuracy: boolean;
+  naturalness: boolean;
+}
+
+export interface RationaleLintSummary {
+  errorCount: number;
+  warningCount: number;
+  sentenceCount: number;
+}
+
+export interface RationaleLintResult {
+  issues: RationaleIssue[];
+  coverage: RationaleCoverage;
+  summary: RationaleLintSummary;
+}
