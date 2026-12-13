@@ -20,6 +20,7 @@ interface ProviderTask {
 export interface UnifiedSearchOptions {
   fetchFn?: typeof fetch;
   timeoutMs?: number;
+  siteOrigin?: string;
 }
 
 function createTimeoutSignal(timeoutMs: number): AbortSignal {
@@ -35,7 +36,8 @@ function buildTasksForPreset(
   query: string,
   preset: PresetKey,
   env: Env,
-  fetchFn?: typeof fetch
+  fetchFn?: typeof fetch,
+  siteOrigin?: string
 ): ProviderTask[] {
   const enc = encodeURIComponent(query);
 
@@ -97,7 +99,7 @@ function buildTasksForPreset(
     label: '국가법령정보센터 (법제처 DRF)',
     fallbackUrl: `https://www.law.go.kr/lsSc.do?query=${enc}`,
     fallbackLabel: '국가법령정보센터에서 직접 검색',
-    run: (signal) => searchLaw(query, env, { fetchFn, signal }),
+    run: (signal) => searchLaw(query, env, { fetchFn, signal, siteOrigin }),
   };
 
   const stdictTask: ProviderTask = {
@@ -145,7 +147,7 @@ export async function runUnifiedSearch(
     };
   }
 
-  const tasks = buildTasksForPreset(trimmed, preset, env, options.fetchFn);
+  const tasks = buildTasksForPreset(trimmed, preset, env, options.fetchFn, options.siteOrigin);
   const settled = await Promise.allSettled(
     tasks.map((task) => task.run(createTimeoutSignal(timeoutMs)))
   );

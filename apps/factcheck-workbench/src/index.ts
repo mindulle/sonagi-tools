@@ -107,7 +107,7 @@ export async function handleRequest(
         return jsonResponse({ error: 'Query parameter "q" is required.' }, 400);
       }
       const preset = normalizePreset(url.searchParams.get('preset'));
-      const data = await runUnifiedSearch(q, preset, env, { fetchFn });
+      const data = await runUnifiedSearch(q, preset, env, { fetchFn, siteOrigin: url.origin });
       return jsonResponse(data);
     }
 
@@ -157,6 +157,7 @@ export async function handleRequest(
       const data = await searchLaw(q, env, {
         fetchFn,
         signal: AbortSignal.timeout(5000),
+        siteOrigin: url.origin,
       });
       return jsonResponse(data);
     }

@@ -182,9 +182,14 @@ describe('Naver Search provider', () => {
 });
 
 describe('National Law Information Center (law.go.kr) provider', () => {
-  it('handles single-object LawSearch.law quirk and resolves relative detail URLs', async () => {
-    const fetchMock = vi.fn<typeof fetch>(() =>
-      Promise.resolve(
+  it('sends Referer, Accept, and browser-safe User-Agent headers and handles single-object LawSearch.law quirk', async () => {
+    const fetchMock = vi.fn<typeof fetch>((_input, init) => {
+      const headers = new Headers(init?.headers);
+      expect(headers.get('Referer')).toBe('https://check.sonagi.space/');
+      expect(headers.get('Accept')).toBe('application/json');
+      expect(headers.get('User-Agent')).toContain('FactCheckWorkbench');
+
+      return Promise.resolve(
         jsonRes({
           LawSearch: {
             law: {
@@ -198,8 +203,8 @@ describe('National Law Information Center (law.go.kr) provider', () => {
             },
           },
         })
-      )
-    );
+      );
+    });
 
     const result = await searchLaw(
       '개인정보 보호법',
@@ -217,6 +222,85 @@ describe('National Law Information Center (law.go.kr) provider', () => {
       lawType: '법률',
       detailUrl: 'https://www.law.go.kr/LSW/lsInfoP.do?lsiSeq=248999',
     });
+  });
+
+  it('uses valid HTTPS siteOrigin for Referer and falls back to default for non-HTTPS origins', async () => {
+    const referers: Array<string | null> = [];
+    const fetchMock = vi.fn<typeof fetch>((_input, init) => {
+      referers.push(new Headers(init?.headers).get('Referer'));
+      return Promise.resolve(jsonRes({ LawSearch: { law: [] } }));
+    });
+
+    await searchLaw(
+      '도로교통법',
+      { LAW_OC: 'test-oc' },
+      { fetchFn: fetchMock, siteOrigin: 'https://custom.sonagi.space/api/law' }
+    );
+    await searchLaw(
+      '도로교통법',
+      { LAW_OC: 'test-oc' },
+      { fetchFn: fetchMock, siteOrigin: 'http://localhost:8787' }
+    );
+
+    expect(referers).toEqual(['https://custom.sonagi.space/', 'https://check.sonagi.space/']);
+  });
+
+  it('surfaces law.go.kr API error payloads (result/msg) as status error instead of empty', async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        jsonRes({
+          result: '필수입력요소 검증에 실패하였습니다.',
+          msg: '기관/도메인 인증 실패',
+        })
+      )
+    );
+
+    const result = await searchLaw(
+      '개인정보 보호법',
+      { LAW_OC: 'test-oc' },
+      { fetchFn: fetchMock }
+    );
+    expect(result.status).toBe('error');
+    expect(result.items).toEqual([]);
+    expect(result.message).toContain('필수입력요소 검증에 실패하였습니다.');
+    expect(result.message).toContain('기관/도메인 인증 실패');
+  });
+
+  it('never leaks OC secret in detailUrl for DRF or query-containing links', async () => {
+    const secretOc = 'super-secret-oc-12345';
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        jsonRes({
+          LawSearch: {
+            law: [
+              {
+                법령명한글: '개인정보 보호법',
+                법령상세링크: `/DRF/lawService.do?OC=${secretOc}&target=law&MST=253527&type=HTML`,
+              },
+              {
+                법령명한글: '도로교통법',
+                법령상세링크: `/LSW/lsInfoP.do?OC=${secretOc}&lsiSeq=248999`,
+              },
+            ],
+          },
+        })
+      )
+    );
+
+    const result = await searchLaw('법률', { LAW_OC: secretOc }, { fetchFn: fetchMock });
+    expect(result.status).toBe('live');
+    expect(result.items).toHaveLength(2);
+
+    for (const item of result.items) {
+      expect(item.detailUrl).not.toContain('OC=');
+      expect(item.detailUrl).not.toContain('oc=');
+      expect(item.detailUrl).not.toContain(secretOc);
+    }
+
+    expect(result.items[0].detailUrl).toBe(
+      `https://www.law.go.kr/법령/${encodeURIComponent('개인정보 보호법')}`
+    );
+    expect(result.items[1].detailUrl).toBe('https://www.law.go.kr/LSW/lsInfoP.do?lsiSeq=248999');
   });
 
   it('handles array LawSearch.law responses', async () => {

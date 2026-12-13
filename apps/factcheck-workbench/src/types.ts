@@ -30,6 +30,7 @@ export type WikiLang = 'ko' | 'en';
 export interface ProviderOptions {
   fetchFn?: typeof fetch;
   signal?: AbortSignal;
+  siteOrigin?: string;
 }
 
 export interface LauncherItem {
