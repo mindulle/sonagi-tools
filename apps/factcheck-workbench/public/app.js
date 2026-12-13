@@ -2,6 +2,7 @@ import { lintRationale } from '/rationale-linter.js';
 
 const STORAGE_ACCESS_KEY = 'fcw_access_key';
 const MAX_CONSTRAINTS = 6;
+let accessProtected = false;
 const STATES = ['unchecked', 'pass', 'fail'];
 const STATE_LABELS = {
   unchecked: '미확인',
@@ -21,7 +22,8 @@ const COMMON_MISTAKES = [
     title: '3인칭 단수 -s 누락',
     wrong: 'Response B violate the constraint.',
     right: 'Response B violates the constraint.',
-    reason: 'Response A/B, It, This claim 같은 3인칭 단수 주어 뒤 현재시제 동사에는 -s/-es를 붙입니다.',
+    reason:
+      'Response A/B, It, This claim 같은 3인칭 단수 주어 뒤 현재시제 동사에는 -s/-es를 붙입니다.',
   },
   {
     rank: 2,
@@ -49,7 +51,8 @@ const COMMON_MISTAKES = [
     title: '관사 a / an / the 누락·오용',
     wrong: 'a official source / follows constraint',
     right: 'an official source / follows the constraint',
-    reason: '모음 발음 앞은 an(an official, an hour), 자음 발음 앞은 a(a user, a URL), 특정 제약은 the를 씁니다.',
+    reason:
+      '모음 발음 앞은 an(an official, an hour), 자음 발음 앞은 a(a user, a URL), 특정 제약은 the를 씁니다.',
   },
   {
     rank: 6,
@@ -69,7 +72,8 @@ const COMMON_MISTAKES = [
     rank: 8,
     title: '한 문장에 오류 몰아쓰기 금지',
     wrong: 'Response B is wrong on date, tone, and format and also breaks the negative rule.',
-    right: 'Response B states an incorrect date in bullet 1. It also breaks the negative constraint in bullet 3.',
+    right:
+      'Response B states an incorrect date in bullet 1. It also breaks the negative constraint in bullet 3.',
     reason: '1문장 = 1오류 원칙으로 나눠 써야 리뷰어가 근거를 빠르게 확인할 수 있습니다.',
   },
   {
@@ -83,7 +87,8 @@ const COMMON_MISTAKES = [
     rank: 10,
     title: '주관·과장·AI 상투어 제거',
     wrong: 'I think Response A is very perfect. In conclusion, it is worth noting...',
-    right: 'Response A is the safer choice because it follows all constraints and matches official sources.',
+    right:
+      'Response A is the safer choice because it follows all constraints and matches official sources.',
     reason: 'I think, very, perfect는 객관성을 해치고, In conclusion 등은 AI 오탐 위험이 있습니다.',
   },
 ];
@@ -176,8 +181,7 @@ const SENTENCE_TEMPLATES = [
   {
     step: 'naturalness',
     situation: '단위·화폐·날짜 현지화 미흡',
-    pattern:
-      'Response [A/B] fails to localize [units/currency/date format] for a Korean reader.',
+    pattern: 'Response [A/B] fails to localize [units/currency/date format] for a Korean reader.',
   },
   {
     step: 'naturalness',
@@ -336,12 +340,58 @@ function setAccessKey(value) {
 }
 
 function showAccessBanner() {
+  setAccessBannerOpen(true);
+}
+
+function setAccessBannerOpen(open) {
   const banner = document.getElementById('access-banner');
+  if (!banner) return;
   const input = document.getElementById('access-key-input');
-  banner.classList.remove('hidden');
-  if (!input.value) {
+  if (open && input && !input.value) {
     input.value = getAccessKey();
   }
+  banner.classList.toggle('hidden', !open);
+  const chip = document.getElementById('access-chip');
+  if (chip) {
+    chip.setAttribute('aria-expanded', String(open));
+    chip.classList.toggle('active', open);
+  }
+}
+
+function updateAccessChip() {
+  const chip = document.getElementById('access-chip');
+  if (!chip) return;
+  const saved = getAccessKey().length > 0;
+  chip.replaceChildren(
+    createEl('span', 'access-chip-state', saved ? '키 저장됨' : '키 필요'),
+    createEl('span', 'access-chip-action', saved ? '키 변경' : '키 입력')
+  );
+  chip.setAttribute('aria-label', saved ? '저장된 액세스 키 변경' : '액세스 키 입력');
+}
+
+function toggleAccessBanner() {
+  const banner = document.getElementById('access-banner');
+  if (!banner) return;
+  setAccessBannerOpen(banner.classList.contains('hidden'));
+}
+
+function renderAccessChip(strip) {
+  if (!accessProtected) return;
+  const chip = createEl('button', 'access-chip');
+  chip.id = 'access-chip';
+  chip.type = 'button';
+  chip.setAttribute('aria-controls', 'access-banner');
+  chip.setAttribute('aria-expanded', 'false');
+  chip.addEventListener('click', (event) => {
+    event.stopPropagation();
+    toggleAccessBanner();
+  });
+  strip.append(chip);
+  const banner = document.getElementById('access-banner');
+  const open = Boolean(banner && !banner.classList.contains('hidden'));
+  chip.setAttribute('aria-expanded', String(open));
+  chip.classList.toggle('active', open);
+  updateAccessChip();
 }
 
 function createEl(tag, className, text) {
@@ -680,7 +730,7 @@ async function runSearch(event) {
         createEl(
           'div',
           'empty-state',
-          'Quota Guard가 활성화되어 있습니다. 상단 노란 배너에 X-Workbench-Key를 입력하고 저장하세요.'
+          'Quota Guard가 활성화되어 있습니다. 상단 Quota Guard 배너에 X-Workbench-Key를 입력하고 저장하세요.'
         )
       );
       return;
@@ -725,8 +775,14 @@ async function loadHealth() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
 
-    if (data.accessProtected) {
-      showAccessBanner();
+    accessProtected = Boolean(data.accessProtected);
+    if (accessProtected) {
+      // Auto-collapse the Quota Guard banner when a key is already saved;
+      // the health-strip chip reopens it for updates/clearing.
+      setAccessBannerOpen(false);
+      if (!getAccessKey()) {
+        showAccessBanner();
+      }
     }
 
     strip.replaceChildren();
@@ -774,6 +830,7 @@ async function loadHealth() {
     });
 
     strip.append(toggleBtn, pillsList);
+    renderAccessChip(strip);
   } catch {
     const offlinePill = createEl('span', 'health-pill muted');
     offlinePill.append(createHealthDot('muted'), createEl('span', '', 'Level 1 오프라인 모드'));
@@ -1053,6 +1110,10 @@ function bindEvents() {
   document.getElementById('access-key-save').addEventListener('click', () => {
     const val = document.getElementById('access-key-input').value.trim();
     setAccessKey(val);
+    updateAccessChip();
+    if (accessProtected) {
+      setAccessBannerOpen(val.length === 0);
+    }
     if (document.getElementById('query-input').value.trim()) {
       void runSearch();
     }
@@ -1061,6 +1122,10 @@ function bindEvents() {
   document.getElementById('access-key-clear').addEventListener('click', () => {
     setAccessKey('');
     document.getElementById('access-key-input').value = '';
+    updateAccessChip();
+    if (accessProtected) {
+      showAccessBanner();
+    }
   });
 
   document.getElementById('add-constraint-btn').addEventListener('click', () => {

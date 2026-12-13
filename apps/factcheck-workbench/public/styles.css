@@ -126,13 +126,15 @@ summary:focus-visible {
   color: var(--mds-color-text-secondary);
   font-size: var(--mds-font-size-xs);
   line-height: var(--mds-typography-ui-detail-12-line-height);
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 /* API Health Strip — Quiet-depth neutral dot badges (zero green wall) */
 .health-strip {
   position: relative;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
 }
@@ -239,11 +241,11 @@ summary:focus-visible {
   color: var(--mds-color-text-muted);
 }
 
-/* Access Key Banner */
+/* Access Key Banner — neutral surface, no loud warning bar (Quota Guard utility, not error) */
 .access-banner {
-  background: var(--mds-color-state-warning-bg);
-  border-bottom: var(--mds-border-thin) solid var(--fcw-border-warning);
-  color: var(--mds-color-state-warning);
+  background: var(--mds-color-background-base);
+  border-bottom: var(--mds-border-thin) solid var(--mds-color-border-default);
+  color: var(--mds-color-text-secondary);
 }
 
 .access-banner-inner {
@@ -258,8 +260,16 @@ summary:focus-visible {
 }
 
 .access-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: var(--mds-typography-ui-label-13-font-size);
   font-weight: var(--mds-font-weight-semibold);
+}
+
+.access-icon {
+  flex-shrink: 0;
+  color: var(--mds-color-text-muted);
 }
 
 .access-controls {
@@ -271,7 +281,7 @@ summary:focus-visible {
 
 .access-controls input {
   padding: 6px 10px;
-  border: var(--mds-border-thin) solid var(--fcw-border-warning);
+  border: var(--mds-border-thin) solid var(--mds-component-input-border);
   border-radius: var(--mds-radius-md);
   font-size: var(--mds-typography-ui-label-13-font-size);
   min-width: 220px;
@@ -283,6 +293,51 @@ summary:focus-visible {
   outline: none;
   border-color: var(--mds-component-input-border-focus);
   box-shadow: var(--mds-shadow-focus);
+}
+
+/* Compact neutral toggle chip beside the API health pill */
+.access-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--mds-radius-full);
+  border: var(--mds-border-thin) solid var(--mds-color-border-default);
+  background: var(--mds-color-background-surface);
+  color: var(--mds-color-text-secondary);
+  font-family: var(--mds-font-sans);
+  font-size: var(--mds-font-size-2xs);
+  font-weight: var(--mds-font-weight-medium);
+  line-height: var(--mds-typography-ui-label-12-line-height);
+  cursor: pointer;
+  transition:
+    background-color var(--mds-duration-base) var(--mds-ease-default),
+    border-color var(--mds-duration-base) var(--mds-ease-default),
+    color var(--mds-duration-base) var(--mds-ease-default);
+}
+
+.access-chip:hover {
+  background: var(--mds-color-background-hover);
+  color: var(--mds-color-text-primary);
+}
+
+.access-chip.active {
+  border-color: var(--mds-color-border-default);
+  background: var(--mds-color-background-hover);
+  color: var(--mds-color-text-primary);
+}
+
+.access-chip-state {
+  font-weight: var(--mds-font-weight-semibold);
+}
+
+.access-chip-action {
+  color: var(--mds-color-text-muted);
+}
+
+.access-chip-action::before {
+  content: '·';
+  padding-right: 4px;
 }
 
 /* Main Grid — 1200px max-width, 24px gutter, 1.55fr : 1fr desktop split */
@@ -330,6 +385,11 @@ summary:focus-visible {
   margin-bottom: var(--mds-spacing-3);
 }
 
+.panel-header > div:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .panel-header.compact {
   align-items: center;
   margin-bottom: var(--mds-spacing-2);
@@ -348,6 +408,8 @@ summary:focus-visible {
   font-size: var(--mds-font-size-xs);
   line-height: var(--mds-typography-ui-detail-12-line-height);
   color: var(--mds-color-text-secondary);
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 /* Buttons — MDS Component Tokens (8px radius, 150ms ease-default) */
@@ -569,6 +631,9 @@ summary:focus-visible {
 
 /* Level 2 Results */
 .meta-text {
+  flex-shrink: 0;
+  margin-left: auto;
+  white-space: nowrap;
   font-family: var(--mds-font-mono);
   font-size: var(--mds-font-size-xs);
   color: var(--mds-color-text-muted);
@@ -1000,44 +1065,44 @@ summary:focus-visible {
   white-space: nowrap;
 }
 
-/* Side Panel Tabs — Secondary/Outline (no heavy gold fill) */
+/* Side Panel Tabs — flat underline strip (compact, no heavy outlined boxes) */
 .side-tabs-bar {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  background: var(--mds-component-card-bg);
-  border: var(--mds-border-thin) solid var(--mds-component-card-border);
-  border-radius: var(--mds-radius-lg);
-  padding: 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 var(--mds-spacing-3);
+  background: transparent;
+  border: 0;
+  border-bottom: var(--mds-border-thin) solid var(--mds-color-border-default);
+  border-radius: 0;
+  padding: 0;
   box-shadow: none;
 }
 
 .side-tab {
-  padding: var(--mds-spacing-2) var(--mds-spacing-3);
-  border: var(--mds-border-thin) solid var(--mds-color-border-default);
-  border-radius: var(--mds-radius-md);
-  background: var(--mds-color-background-surface);
-  color: var(--mds-color-text-secondary);
-  font-size: var(--mds-font-size-xs);
-  line-height: var(--mds-typography-ui-label-12-line-height);
+  padding: var(--mds-spacing-2) var(--mds-spacing-1);
+  border: 0;
+  border-bottom: var(--mds-border-base) solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mds-color-text-muted);
+  font-size: var(--mds-font-size-2xs);
+  line-height: var(--mds-line-height-tight);
   font-weight: var(--mds-font-weight-medium);
   cursor: pointer;
   text-align: center;
   transition:
-    background-color var(--mds-duration-base) var(--mds-ease-default),
     color var(--mds-duration-base) var(--mds-ease-default),
     border-color var(--mds-duration-base) var(--mds-ease-default);
 }
 
 .side-tab:hover:not(.active) {
-  background: var(--mds-color-background-hover);
   color: var(--mds-color-text-primary);
+  border-bottom-color: var(--mds-color-border-default);
 }
 
 .side-tab.active {
-  background: var(--mds-color-background-hover);
-  color: var(--mds-color-brand-primary);
-  border-color: var(--mds-color-border-strong);
+  color: var(--mds-color-text-primary);
+  border-bottom-color: var(--mds-color-text-primary);
   font-weight: var(--mds-font-weight-semibold);
 }
 
@@ -1063,6 +1128,8 @@ summary:focus-visible {
   color: var(--mds-color-state-info);
   font-size: var(--mds-font-size-xs);
   font-weight: var(--mds-font-weight-semibold);
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 /* Rationale Linter */
@@ -1499,6 +1566,23 @@ summary:focus-visible {
     flex-direction: column;
   }
 
+  /* Preset tabs stay on one horizontal rail; scroll instead of orphaning a 5th tab */
+  .preset-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .preset-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .preset-tab {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
   /* >= 44px touch target on all interactive controls */
   .btn,
   .btn-sm,
@@ -1509,7 +1593,8 @@ summary:focus-visible {
   .launcher-check-wrap,
   .launcher-open-link,
   .state-btn,
-  .remove-row-btn {
+  .remove-row-btn,
+  .access-chip {
     min-height: var(--mds-touch-min);
   }
 
