@@ -351,6 +351,17 @@ function createEl(tag, className, text) {
   return el;
 }
 
+function safeHttpUrl(raw) {
+  if (typeof raw !== 'string') return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 function renderLauncher() {
   const query = document.getElementById('query-input').value;
   const items = buildLauncherItems(query, currentPreset);
@@ -514,6 +525,55 @@ function renderProviderItem(provider, item) {
         li.append(createEl('p', 'result-body', `${idx + 1}. ${def}`));
       });
     }
+    return li;
+  }
+
+  if (provider === 'searxng') {
+    const safeUrl = safeHttpUrl(item.url);
+    const titleText = item.title || (safeUrl ? safeUrl : '검색 결과');
+
+    if (safeUrl) {
+      const a = createEl('a', 'result-item-title', titleText);
+      a.href = safeUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      li.append(a);
+    } else {
+      li.append(createEl('span', 'result-item-title', titleText));
+    }
+
+    let hostname = '';
+    if (safeUrl) {
+      try {
+        hostname = new URL(safeUrl).hostname;
+      } catch {
+        hostname = '';
+      }
+    }
+    const metaParts = [hostname, item.publishedDate].filter(
+      (part) => typeof part === 'string' && part.trim().length > 0
+    );
+    if (metaParts.length > 0) {
+      li.append(createEl('div', 'result-meta', metaParts.join(' · ')));
+    }
+
+    if (item.content) {
+      li.append(createEl('p', 'result-snippet', item.content));
+    }
+
+    if (Array.isArray(item.engines)) {
+      const engineNames = item.engines.filter(
+        (engine) => typeof engine === 'string' && engine.trim().length > 0
+      );
+      if (engineNames.length > 0) {
+        const tagWrap = createEl('div', 'engine-tags');
+        for (const engine of engineNames) {
+          tagWrap.append(createEl('span', 'engine-tag', engine));
+        }
+        li.append(tagWrap);
+      }
+    }
+
     return li;
   }
 

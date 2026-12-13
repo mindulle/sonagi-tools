@@ -14,12 +14,15 @@ export interface Env {
   STDICT_API_KEY?: string;
   NAVER_CLIENT_ID?: string;
   NAVER_CLIENT_SECRET?: string;
+  SEARXNG_BASE_URL?: string;
+  SEARXNG_AUTH_TOKEN?: string;
   WORKBENCH_ACCESS_KEY?: string;
 }
 
 export type PresetKey = 'all' | 'place' | 'law' | 'korean' | 'tech';
 
-export type ProviderId = 'wikipedia' | 'kakao-local' | 'naver-search' | 'law' | 'stdict';
+export type ProviderId =
+  'wikipedia' | 'kakao-local' | 'naver-search' | 'law' | 'stdict' | 'searxng';
 
 export type ProviderStatus = 'live' | 'unconfigured' | 'empty' | 'error';
 
@@ -86,6 +89,14 @@ export interface StdictItem {
   pos: string;
   definitions: string[];
   link: string;
+}
+
+export interface SearxngItem {
+  title: string;
+  url: string;
+  content: string;
+  engines: string[];
+  publishedDate?: string;
 }
 
 export interface ProviderResult<T = unknown> {

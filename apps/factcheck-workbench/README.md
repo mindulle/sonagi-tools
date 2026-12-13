@@ -29,15 +29,18 @@
 
 모든 `/api/*` 응답은 `Cache-Control: no-store`로 반환되며 시크릿을 노출하지 않습니다.
 
-| 엔드포인트                                                   | 공식 출처                                                          | API 키 필요 여부                           |
-| ------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------ |
-| `GET /api/health`                                            | 프로바이더 설정 상태 및 Quota Guard 여부                           | 불필요                                     |
-| `GET /api/wiki?q=...&lang=ko\|en`                            | Wikipedia REST Summary + MediaWiki Search/Extlinks                 | **불필요 (즉시 LIVE)**                     |
-| `GET /api/kakao-local?q=...`                                 | 카카오 로컬 키워드 검색 API                                        | `KAKAO_REST_API_KEY`                       |
-| `GET /api/naver-search?q=...&type=local\|encyc\|webkr`       | 네이버 검색 Open API                                               | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`   |
-| `GET /api/law?q=...`                                         | 법제처 국가법령정보센터 DRF Open API                               | `LAW_OC`                                   |
-| `GET /api/stdict?q=...`                                      | 국립국어원 표준국어대사전 Open API                                 | `STDICT_API_KEY`                           |
-| `GET /api/search?q=...&preset=all\|place\|law\|korean\|tech` | 프리셋별 병렬 통합 조회 (`Promise.allSettled` + 5초 타임아웃 격리) | 설정된 키만 LIVE, 미설정 시 공식 링크 폴백 |
+| 엔드포인트                                                   | 공식 출처                                                          | API 키 필요 여부                               |
+| ------------------------------------------------------------ | ------------------------------------------------------------------ | ---------------------------------------------- |
+| `GET /api/health`                                            | 프로바이더 설정 상태 및 Quota Guard 여부                           | 불필요                                         |
+| `GET /api/wiki?q=...&lang=ko\|en`                            | Wikipedia REST Summary + MediaWiki Search/Extlinks                 | **불필요 (즉시 LIVE)**                         |
+| `GET /api/kakao-local?q=...`                                 | 카카오 로컬 키워드 검색 API                                        | `KAKAO_REST_API_KEY`                           |
+| `GET /api/naver-search?q=...&type=local\|encyc\|webkr`       | 네이버 검색 Open API                                               | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`       |
+| `GET /api/law?q=...`                                         | 법제처 국가법령정보센터 DRF Open API                               | `LAW_OC`                                       |
+| `GET /api/stdict?q=...`                                      | 국립국어원 표준국어대사전 Open API                                 | `STDICT_API_KEY`                               |
+| `GET /api/searxng?q=...`                                     | 자체 호스팅 SearXNG 메타검색 (`format=json`, 원본 결과 그대로)     | `SEARXNG_BASE_URL` (선택 `SEARXNG_AUTH_TOKEN`) |
+| `GET /api/search?q=...&preset=all\|place\|law\|korean\|tech` | 프리셋별 병렬 통합 조회 (`Promise.allSettled` + 5초 타임아웃 격리) | 설정된 키만 LIVE, 미설정 시 공식 링크 폴백     |
+
+`all` 프리셋은 네이버 웹문서(`naver-search?type=webkr`)와 자체 SearXNG를 함께 조회하며, `place` / `law` / `korean` / `tech` 프리셋에도 SearXNG가 포함되어 모든 탭에서 일반 웹 교차 확인이 가능합니다.
 
 ---
 
@@ -57,7 +60,12 @@
 4. **네이버 Open API (`NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`) — 선택**
    - 발급처: [Naver Developers](https://developers.naver.com)
    - 애플리케이션 등록 → 사용 API에서 **검색** 선택 → Client ID / Client Secret 복사
-5. **Quota Guard (`WORKBENCH_ACCESS_KEY`) — 공개 배포 시 권장**
+5. **자체 SearXNG 메타검색 (`SEARXNG_BASE_URL`) — 선택**
+   - 본인 소유 인스턴스의 `settings.yml`에서 `search.formats`에 `json`을 추가해야 합니다. (기본값은 `html`만 허용)
+   - `.dev.vars` / 시크릿에는 **본인 인스턴스 주소만** 넣고, 내부·터널 도메인은 절대 커밋하지 마세요.
+   - 예시: `SEARXNG_BASE_URL=https://searxng.example.com`, 인증 프록시 뒤에 있다면 `SEARXNG_AUTH_TOKEN`도 함께 설정합니다.
+   - 결과는 요약·재작성 없이 원본 JSON(제목·URL·스니펫·엔진명)만 표시합니다.
+6. **Quota Guard (`WORKBENCH_ACCESS_KEY`) — 공개 배포 시 권장**
    - 임의의 긴 비밀 문자열을 설정하면 `/api/health`를 제외한 모든 `/api/*` 요청에 `X-Workbench-Key` 헤더가 필수가 됩니다.
    - 브라우저 UI에서 `401` 수신 시 상단 배너에 키를 입력하면 `localStorage`에 저장되어 자동 전송됩니다.
 
@@ -97,6 +105,8 @@ wrangler secret put LAW_OC
 wrangler secret put STDICT_API_KEY
 wrangler secret put NAVER_CLIENT_ID
 wrangler secret put NAVER_CLIENT_SECRET
+wrangler secret put SEARXNG_BASE_URL
+wrangler secret put SEARXNG_AUTH_TOKEN
 wrangler secret put WORKBENCH_ACCESS_KEY
 ```
 

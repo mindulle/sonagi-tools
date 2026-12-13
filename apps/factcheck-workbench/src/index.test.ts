@@ -28,6 +28,106 @@ describe('Worker HTTP router & Quota Guard', () => {
       docsUrl: 'https://kdict.korean.go.kr/standard/openapi/openApiInfo.do',
     });
     expect(providers.get('naver-search')).toMatchObject({ configured: false, requiresKey: true });
+    expect(body.providers).toHaveLength(6);
+    expect(providers.get('searxng')).toMatchObject({
+      configured: false,
+      requiresKey: true,
+      docsUrl: 'https://docs.searxng.org/dev/search_api.html',
+    });
+  });
+
+  it('marks searxng configured in /api/health when SEARXNG_BASE_URL is set', async () => {
+    const res = await handleRequest(new Request('https://factcheck.sonagi.space/api/health'), {
+      SEARXNG_BASE_URL: 'https://searxng.example.com',
+    });
+    const body = (await res.json()) as HealthResponse;
+    expect(body.providers).toHaveLength(6);
+    expect(body.providers.find((provider) => provider.id === 'searxng')?.configured).toBe(true);
+  });
+
+  it('protects /api/searxng with X-Workbench-Key, validates q, and proxies live results', async () => {
+    const env: Env = {
+      WORKBENCH_ACCESS_KEY: 'top-secret-key',
+      SEARXNG_BASE_URL: 'https://searxng.example.com',
+    };
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            results: [
+              {
+                title: '경복궁',
+                url: 'https://royal.khs.go.kr/',
+                content: '조선의 정궁',
+                engines: ['google', 'bing'],
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+    );
+
+    const unauthorized = await handleRequest(
+      new Request('https://factcheck.sonagi.space/api/searxng?q=경복궁'),
+      env,
+      fetchMock
+    );
+    expect(unauthorized.status).toBe(401);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const missingQuery = await handleRequest(
+      new Request('https://factcheck.sonagi.space/api/searxng', {
+        headers: { 'X-Workbench-Key': 'top-secret-key' },
+      }),
+      env,
+      fetchMock
+    );
+    expect(missingQuery.status).toBe(400);
+
+    const ok = await handleRequest(
+      new Request('https://factcheck.sonagi.space/api/searxng?q=경복궁', {
+        headers: { 'X-Workbench-Key': 'top-secret-key' },
+      }),
+      env,
+      fetchMock
+    );
+    expect(ok.status).toBe(200);
+    const body = (await ok.json()) as {
+      provider: string;
+      status: string;
+      items: Array<{ title: string; engines: string[] }>;
+    };
+    expect(body.provider).toBe('searxng');
+    expect(body.status).toBe('live');
+    expect(body.items).toHaveLength(1);
+    expect(body.items[0].engines).toEqual(['google', 'bing']);
+  });
+
+  it("includes both naver-search:webkr and searxng in the 'all' preset", async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ results: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+    );
+
+    const res = await handleRequest(
+      new Request('https://factcheck.sonagi.space/api/search?q=경복궁&preset=all'),
+      { SEARXNG_BASE_URL: 'https://searxng.example.com' },
+      fetchMock
+    );
+    expect(res.status).toBe(200);
+
+    const body = (await res.json()) as {
+      results: Array<{ provider: string; subType?: string }>;
+    };
+    const keys = body.results.map((result) => `${result.provider}:${result.subType ?? ''}`);
+    expect(keys).toContain('naver-search:webkr');
+    expect(keys).toContain('searxng:');
+    expect(body.results).toHaveLength(7);
   });
 
   it('enforces X-Workbench-Key when WORKBENCH_ACCESS_KEY is configured', async () => {

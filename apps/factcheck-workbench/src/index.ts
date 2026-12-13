@@ -4,6 +4,7 @@ import { searchKakaoLocal } from './providers/kakao-local';
 import { searchLaw } from './providers/law';
 import { normalizeNaverType, searchNaver } from './providers/naver-search';
 import { runUnifiedSearch } from './providers/search';
+import { searchSearxng } from './providers/searxng';
 import { searchStdict } from './providers/stdict';
 import { searchWikipedia } from './providers/wiki';
 import type { Env, ExecutionContext, HealthResponse, WikiLang } from './types';
@@ -59,6 +60,13 @@ function buildHealthResponse(env: Env): HealthResponse {
         configured: Boolean(env.STDICT_API_KEY?.trim()),
         requiresKey: true,
         docsUrl: 'https://kdict.korean.go.kr/standard/openapi/openApiInfo.do',
+      },
+      {
+        id: 'searxng',
+        label: '자체 SearXNG 메타검색',
+        configured: Boolean(env.SEARXNG_BASE_URL?.trim()),
+        requiresKey: true,
+        docsUrl: 'https://docs.searxng.org/dev/search_api.html',
       },
     ],
   };
@@ -168,6 +176,18 @@ export async function handleRequest(
         return jsonResponse({ error: 'Query parameter "q" is required.' }, 400);
       }
       const data = await searchStdict(q, env, {
+        fetchFn,
+        signal: AbortSignal.timeout(5000),
+      });
+      return jsonResponse(data);
+    }
+
+    if (pathname === '/api/searxng') {
+      const q = getRequiredQuery(url);
+      if (!q) {
+        return jsonResponse({ error: 'Query parameter "q" is required.' }, 400);
+      }
+      const data = await searchSearxng(q, env, {
         fetchFn,
         signal: AbortSignal.timeout(5000),
       });

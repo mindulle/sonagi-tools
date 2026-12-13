@@ -3,6 +3,7 @@ import type { Env, PresetKey, ProviderId, ProviderResult, UnifiedSearchResponse 
 import { searchKakaoLocal } from './kakao-local';
 import { searchLaw } from './law';
 import { searchNaver } from './naver-search';
+import { searchSearxng } from './searxng';
 import { searchStdict } from './stdict';
 import { searchWikipedia } from './wiki';
 
@@ -102,6 +103,14 @@ function buildTasksForPreset(
     run: (signal) => searchLaw(query, env, { fetchFn, signal, siteOrigin }),
   };
 
+  const searxngTask: ProviderTask = {
+    provider: 'searxng',
+    label: '자체 SearXNG 메타검색 (다중 엔진)',
+    fallbackUrl: `https://www.google.com/search?q=${enc}&udm=14`,
+    fallbackLabel: 'Google 순수 웹에서 직접 검색',
+    run: (signal) => searchSearxng(query, env, { fetchFn, signal }),
+  };
+
   const stdictTask: ProviderTask = {
     provider: 'stdict',
     label: '국립국어원 표준국어대사전',
@@ -112,16 +121,16 @@ function buildTasksForPreset(
 
   switch (preset) {
     case 'place':
-      return [kakaoLocal, naverLocal, wikiKo];
+      return [kakaoLocal, naverLocal, wikiKo, searxngTask];
     case 'law':
-      return [lawTask, wikiKo, naverWebkr];
+      return [lawTask, wikiKo, naverWebkr, searxngTask];
     case 'korean':
-      return [stdictTask, wikiKo, naverEncyc];
+      return [stdictTask, wikiKo, naverEncyc, searxngTask];
     case 'tech':
-      return [wikiEn, wikiKo, naverWebkr];
+      return [wikiEn, wikiKo, naverWebkr, searxngTask];
     case 'all':
     default:
-      return [wikiKo, kakaoLocal, lawTask, stdictTask, naverLocal];
+      return [wikiKo, kakaoLocal, lawTask, stdictTask, naverLocal, naverWebkr, searxngTask];
   }
 }
 

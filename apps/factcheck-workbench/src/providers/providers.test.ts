@@ -3,6 +3,7 @@ import { searchKakaoLocal } from './kakao-local';
 import { searchLaw } from './law';
 import { searchNaver } from './naver-search';
 import { runUnifiedSearch } from './search';
+import { searchSearxng } from './searxng';
 import { searchStdict } from './stdict';
 import { searchWikipedia } from './wiki';
 
@@ -437,6 +438,164 @@ describe('NIKL Standard Korean Dictionary (stdict) provider', () => {
   });
 });
 
+describe('SearXNG metasearch provider', () => {
+  it('returns unconfigured Google-pure fallback when SEARXNG_BASE_URL is missing or blank', async () => {
+    const missing = await searchSearxng('경복궁', {});
+    expect(missing.status).toBe('unconfigured');
+    expect(missing.items).toEqual([]);
+    expect(missing.fallbackUrl).toBe(
+      `https://www.google.com/search?q=${encodeURIComponent('경복궁')}&udm=14`
+    );
+    expect(missing.fallbackLabel).toBe('Google 순수 웹에서 직접 검색');
+
+    const blank = await searchSearxng('경복궁', { SEARXNG_BASE_URL: '   ' });
+    expect(blank.status).toBe('unconfigured');
+  });
+
+  it('parses raw metasearch JSON defensively (HTML cleanup, URL filter, dedupe, 8-item cap, 4-engine cap)', async () => {
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      const url = new URL(getRequestUrl(input));
+      expect(`${url.origin}${url.pathname}`).toBe('https://searxng.example.com/search');
+      expect(url.searchParams.get('q')).toBe('경복궁');
+      expect(url.searchParams.get('format')).toBe('json');
+      expect(url.searchParams.get('safesearch')).toBe('0');
+
+      const headers = new Headers(init?.headers);
+      expect(headers.get('Accept')).toBe('application/json');
+      expect(headers.get('Authorization')).toBe('Bearer test-token');
+
+      const results = [
+        {
+          title: '<b>경복궁</b> &amp; 국립고궁박물관',
+          url: 'https://royal.khs.go.kr/',
+          content: '<p>조선의 <b>정궁</b> 안내</p>',
+          engines: ['google', 'bing', 'google', 'duckduckgo', 'wikipedia', 'brave'],
+          publishedDate: '2024-05-01T00:00:00',
+        },
+        {
+          title: '중복 결과',
+          url: 'https://royal.khs.go.kr',
+          content: 'duplicate',
+          engines: ['google'],
+        },
+        {
+          title: '자바스크립트 URL',
+          url: 'javascript:alert(1)',
+          content: 'xss',
+          engines: ['google'],
+        },
+        {
+          title: '상대 경로',
+          url: '/no-protocol',
+          content: 'relative',
+          engines: ['google'],
+        },
+        ...Array.from({ length: 10 }, (_unused, index) => ({
+          title: `결과 ${index}`,
+          url: `https://example.com/page-${index}`,
+          content: `스니펫 ${index}`,
+          engines: ['bing'],
+        })),
+      ];
+
+      return Promise.resolve(jsonRes({ results }));
+    });
+
+    const result = await searchSearxng(
+      '경복궁',
+      {
+        SEARXNG_BASE_URL: 'https://searxng.example.com/',
+        SEARXNG_AUTH_TOKEN: ' test-token ',
+      },
+      { fetchFn: fetchMock }
+    );
+
+    expect(result.provider).toBe('searxng');
+    expect(result.status).toBe('live');
+    expect(result.items).toHaveLength(8);
+    expect(result.items[0]).toEqual({
+      title: '경복궁 & 국립고궁박물관',
+      url: 'https://royal.khs.go.kr/',
+      content: '조선의 정궁 안내',
+      engines: ['google', 'bing', 'duckduckgo', 'wikipedia'],
+      publishedDate: '2024-05-01T00:00:00',
+    });
+    expect(result.items[1].url).toBe('https://example.com/page-0');
+    expect(result.items.every((item) => item.url.startsWith('https://'))).toBe(true);
+  });
+
+  it('omits the Authorization header without a token and returns empty status for 0 results', async () => {
+    const fetchMock = vi.fn<typeof fetch>((_input, init) => {
+      expect(new Headers(init?.headers).get('Authorization')).toBeNull();
+      return Promise.resolve(jsonRes({ results: [] }));
+    });
+
+    const result = await searchSearxng(
+      '존재하지않는검색어',
+      { SEARXNG_BASE_URL: 'https://searxng.example.com' },
+      { fetchFn: fetchMock }
+    );
+    expect(result.status).toBe('empty');
+    expect(result.items).toEqual([]);
+  });
+
+  it('returns a generic error without leaking the base URL or auth token on HTTP failure', async () => {
+    const baseUrl = 'https://private-searxng.example.net';
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(jsonRes({ error: 'down' }, 503)));
+
+    const result = await searchSearxng(
+      '테스트',
+      { SEARXNG_BASE_URL: baseUrl, SEARXNG_AUTH_TOKEN: 'secret-token' },
+      { fetchFn: fetchMock }
+    );
+    expect(result.status).toBe('error');
+    expect(result.items).toEqual([]);
+    expect(result.message).toContain('503');
+    expect(result.message).not.toContain('private-searxng');
+    expect(result.message).not.toContain('secret-token');
+  });
+
+  it('returns a generic error without leaking the base URL on network failure', async () => {
+    const baseUrl = 'https://private-searxng.example.net';
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.reject(new Error(`connect ECONNREFUSED ${baseUrl}`))
+    );
+
+    const result = await searchSearxng(
+      '테스트',
+      { SEARXNG_BASE_URL: baseUrl },
+      { fetchFn: fetchMock }
+    );
+    expect(result.status).toBe('error');
+    expect(result.message).not.toContain('private-searxng');
+  });
+
+  it('rejects non-http(s) base URLs without calling fetch', async () => {
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(jsonRes({ results: [] })));
+    const result = await searchSearxng(
+      '테스트',
+      { SEARXNG_BASE_URL: 'ftp://searxng.example.com' },
+      { fetchFn: fetchMock }
+    );
+    expect(result.status).toBe('error');
+    expect(result.message).not.toContain('ftp://');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('returns error when the instance responds with non-JSON output', async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response('<html>not json</html>', { status: 200 }))
+    );
+    const result = await searchSearxng(
+      '테스트',
+      { SEARXNG_BASE_URL: 'https://searxng.example.com' },
+      { fetchFn: fetchMock }
+    );
+    expect(result.status).toBe('error');
+    expect(result.message).not.toContain('searxng.example.com');
+  });
+});
+
 describe('Unified search orchestrator', () => {
   it('isolates a timed-out upstream provider without blocking other providers', async () => {
     const fetchMock = vi.fn<typeof fetch>((input, init) => {
@@ -500,4 +659,13 @@ describe('Unified search orchestrator', () => {
     expect(response.verifiedSourceCount).toBe(0);
     expect(response.notice).toContain('cannot be verified from official sources');
   });
+
+  const presets = ['place', 'law', 'korean', 'tech', 'all'] as const;
+  for (const preset of presets) {
+    it(`includes the searxng provider in the ${preset} preset`, async () => {
+      const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(jsonRes({ results: [] })));
+      const response = await runUnifiedSearch('테스트', preset, {}, { fetchFn: fetchMock });
+      expect(response.results.some((result) => result.provider === 'searxng')).toBe(true);
+    });
+  }
 });
