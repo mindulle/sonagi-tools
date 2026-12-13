@@ -4,13 +4,14 @@
 
 - **0% AI / Zero LLM:** LLM, AI 요약, 번역 API를 일절 호출하지 않습니다.
 - **무단 스크래핑 금지:** Google/Naver/Kakao HTML을 스크래핑하지 않고, 공식 Open API와 1st-party 브라우저 탭 링크만 사용합니다.
-- **Tailscale-OFF / Public HTTPS 대응:** Cloudflare Workers + Static Assets로 구성되어 공개 HTTPS 도메인(예: `factcheck.sonagi.space`)에서 VPN/Tailscale 없이 즉시 사용할 수 있습니다.
+- **Tailscale-OFF / Public HTTPS 대응:** Cloudflare Workers + Static Assets로 구성되어 공개 HTTPS 도메인([https://check.sonagi.space](https://check.sonagi.space))에서 VPN/Tailscale 없이 즉시 사용할 수 있습니다.
 
 ---
 
 ## 기능 구성
 
 ### Level 1 — 키 없이 100% 즉시 동작하는 프론트엔드 워크벤치
+
 - **통합 검색창 & 카테고리 프리셋:** `전체`, `장소·교통`, `법령·공공`, `한국사·국어`, `IT·글로벌`
 - **1-Click 공식 사이트 탭 런처:**
   - Google 순수 웹 (`&udm=14`로 AI Overview 비활성화)
@@ -25,16 +26,17 @@
   - **English Rationale Reference Card (View-only):** 4-step 공식(`Conclusion → Instruction check → Accuracy → Naturalness`) 및 오류 유형별 참고 표현표
 
 ### Level 2 — Cloudflare Worker 공식 Open API 프록시 (`/api/*`)
+
 모든 `/api/*` 응답은 `Cache-Control: no-store`로 반환되며 시크릿을 노출하지 않습니다.
 
-| 엔드포인트 | 공식 출처 | API 키 필요 여부 |
-| --- | --- | --- |
-| `GET /api/health` | 프로바이더 설정 상태 및 Quota Guard 여부 | 불필요 |
-| `GET /api/wiki?q=...&lang=ko\|en` | Wikipedia REST Summary + MediaWiki Search/Extlinks | **불필요 (즉시 LIVE)** |
-| `GET /api/kakao-local?q=...` | 카카오 로컬 키워드 검색 API | `KAKAO_REST_API_KEY` |
-| `GET /api/naver-search?q=...&type=local\|encyc\|webkr` | 네이버 검색 Open API | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` |
-| `GET /api/law?q=...` | 법제처 국가법령정보센터 DRF Open API | `LAW_OC` |
-| `GET /api/stdict?q=...` | 국립국어원 표준국어대사전 Open API | `STDICT_API_KEY` |
+| 엔드포인트                                                   | 공식 출처                                                          | API 키 필요 여부                           |
+| ------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------ |
+| `GET /api/health`                                            | 프로바이더 설정 상태 및 Quota Guard 여부                           | 불필요                                     |
+| `GET /api/wiki?q=...&lang=ko\|en`                            | Wikipedia REST Summary + MediaWiki Search/Extlinks                 | **불필요 (즉시 LIVE)**                     |
+| `GET /api/kakao-local?q=...`                                 | 카카오 로컬 키워드 검색 API                                        | `KAKAO_REST_API_KEY`                       |
+| `GET /api/naver-search?q=...&type=local\|encyc\|webkr`       | 네이버 검색 Open API                                               | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`   |
+| `GET /api/law?q=...`                                         | 법제처 국가법령정보센터 DRF Open API                               | `LAW_OC`                                   |
+| `GET /api/stdict?q=...`                                      | 국립국어원 표준국어대사전 Open API                                 | `STDICT_API_KEY`                           |
 | `GET /api/search?q=...&preset=all\|place\|law\|korean\|tech` | 프리셋별 병렬 통합 조회 (`Promise.allSettled` + 5초 타임아웃 격리) | 설정된 키만 LIVE, 미설정 시 공식 링크 폴백 |
 
 ---
@@ -80,19 +82,22 @@ pnpm --filter @sonagi-tools/factcheck-workbench test
 
 ## Cloudflare Workers 배포 (Public HTTPS / Tailscale-OFF)
 
+- **프로덕션 URL:** [https://check.sonagi.space](https://check.sonagi.space)
+- **커스텀 도메인 설정:** `apps/factcheck-workbench/wrangler.jsonc`의 `routes`에 `check.sonagi.space` (`custom_domain: true`)가 선언되어 있어 `wrangler deploy` 시 자동으로 연결됩니다.
+
 ```bash
 cd apps/factcheck-workbench
 
-# 시크릿 등록 (필요한 항목만 선택 등록)
+# 배포 (커스텀 도메인 check.sonagi.space 포함)
+wrangler deploy
+
+# 선택적 공식 API 키 및 Quota Guard 시크릿 등록 (필요한 항목만 실행)
 wrangler secret put KAKAO_REST_API_KEY
 wrangler secret put LAW_OC
 wrangler secret put STDICT_API_KEY
 wrangler secret put NAVER_CLIENT_ID
 wrangler secret put NAVER_CLIENT_SECRET
 wrangler secret put WORKBENCH_ACCESS_KEY
-
-# 배포
-wrangler deploy
 ```
 
-커스텀 도메인(예: `factcheck.sonagi.space`) 연결은 Cloudflare Dashboard → Workers & Pages → `factcheck-workbench` → **Settings → Domains & Routes**에서 추가할 수 있습니다.
+등록된 시크릿 목록은 `wrangler secret list`로 확인할 수 있으며, 키를 등록하지 않아도 **Level 1 전체 + Wikipedia Level 2 (`/api/wiki`)** 는 즉시 동작합니다.
