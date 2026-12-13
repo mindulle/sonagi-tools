@@ -646,6 +646,18 @@ async function runSearch(event) {
   }
 }
 
+function setHealthExpanded(strip, toggleBtn, chevronEl, expanded) {
+  strip.classList.toggle('expanded', expanded);
+  toggleBtn.setAttribute('aria-expanded', String(expanded));
+  chevronEl.textContent = expanded ? '▴' : '▾';
+}
+
+function createHealthDot(state) {
+  const dot = createEl('span', `health-dot ${state}`);
+  dot.setAttribute('aria-hidden', 'true');
+  return dot;
+}
+
 async function loadHealth() {
   const strip = document.getElementById('health-strip');
   try {
@@ -662,34 +674,50 @@ async function loadHealth() {
     const providers = data.providers || [];
     const liveCount = providers.filter((p) => p.configured).length;
     const totalCount = providers.length;
+    const summaryState = liveCount > 0 ? 'live' : 'unconfigured';
 
-    const toggleBtn = createEl(
-      'button',
-      `health-summary-toggle ${liveCount > 0 ? 'live' : 'unconfigured'}`,
-      `API ${liveCount}/${totalCount} LIVE ▾`
-    );
+    const toggleBtn = createEl('button', `health-summary-toggle ${summaryState}`);
     toggleBtn.type = 'button';
     toggleBtn.setAttribute('aria-expanded', 'false');
     toggleBtn.setAttribute('aria-controls', 'health-pills-list');
 
+    const summaryDot = createHealthDot(summaryState);
+    const summaryLabel = createEl(
+      'span',
+      'health-summary-label',
+      `API ${liveCount}/${totalCount} LIVE`
+    );
+    const chevronEl = createEl('span', 'health-chevron', '▾');
+    chevronEl.setAttribute('aria-hidden', 'true');
+    toggleBtn.append(summaryDot, summaryLabel, chevronEl);
+
     const pillsList = createEl('div', 'health-pills-list');
     pillsList.id = 'health-pills-list';
+    pillsList.setAttribute('role', 'region');
+    pillsList.setAttribute('aria-label', '공식 API 연결 상태 상세');
 
     for (const provider of providers) {
-      const text = provider.configured ? `${provider.label}: LIVE` : `${provider.label}: 키 미설정`;
-      const cls = provider.configured ? 'health-pill live' : 'health-pill unconfigured';
-      pillsList.append(createEl('span', cls, text));
+      const state = provider.configured ? 'live' : 'unconfigured';
+      const pill = createEl('span', `health-pill ${state}`);
+      pill.append(
+        createHealthDot(state),
+        createEl('span', 'health-pill-name', provider.label),
+        createEl('span', 'health-pill-status', provider.configured ? 'LIVE' : '미설정')
+      );
+      pillsList.append(pill);
     }
 
-    toggleBtn.addEventListener('click', () => {
-      const expanded = strip.classList.toggle('expanded');
-      toggleBtn.setAttribute('aria-expanded', String(expanded));
-      toggleBtn.textContent = `API ${liveCount}/${totalCount} LIVE ${expanded ? '▴' : '▾'}`;
+    toggleBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const nextExpanded = !strip.classList.contains('expanded');
+      setHealthExpanded(strip, toggleBtn, chevronEl, nextExpanded);
     });
 
     strip.append(toggleBtn, pillsList);
   } catch {
-    strip.replaceChildren(createEl('span', 'health-pill muted', 'Level 1 오프라인 모드'));
+    const offlinePill = createEl('span', 'health-pill muted');
+    offlinePill.append(createHealthDot('muted'), createEl('span', '', 'Level 1 오프라인 모드'));
+    strip.replaceChildren(offlinePill);
   }
 }
 
@@ -997,6 +1025,29 @@ function bindEvents() {
   document.getElementById('clear-linter-btn').addEventListener('click', () => {
     document.getElementById('linter-input').value = '';
     updateLinter();
+  });
+
+  document.addEventListener('click', (event) => {
+    const strip = document.getElementById('health-strip');
+    if (!strip || !strip.classList.contains('expanded')) return;
+    if (strip.contains(event.target)) return;
+    const toggleBtn = strip.querySelector('.health-summary-toggle');
+    const chevronEl = strip.querySelector('.health-chevron');
+    if (toggleBtn && chevronEl) {
+      setHealthExpanded(strip, toggleBtn, chevronEl, false);
+    }
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    const strip = document.getElementById('health-strip');
+    if (!strip || !strip.classList.contains('expanded')) return;
+    const toggleBtn = strip.querySelector('.health-summary-toggle');
+    const chevronEl = strip.querySelector('.health-chevron');
+    if (toggleBtn && chevronEl) {
+      setHealthExpanded(strip, toggleBtn, chevronEl, false);
+      toggleBtn.focus();
+    }
   });
 }
 
