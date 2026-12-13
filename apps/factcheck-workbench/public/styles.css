@@ -728,6 +728,34 @@ summary:focus-visible {
   color: var(--mds-color-text-primary);
 }
 
+.result-snippet {
+  margin: var(--mds-spacing-1) 0 0;
+  font-size: var(--mds-typography-ui-label-13-font-size);
+  line-height: var(--mds-line-height-normal);
+  color: var(--mds-color-text-secondary);
+}
+
+/* SearXNG engine attribution — neutral hairline tags, no accent fill. */
+.engine-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mds-spacing-1);
+  margin-top: 6px;
+}
+
+.engine-tag {
+  font-family: var(--mds-font-mono);
+  font-size: var(--mds-font-size-2xs);
+  line-height: var(--mds-typography-caption-lineHeight);
+  letter-spacing: var(--mds-letter-spacing-wide);
+  color: var(--mds-color-text-muted);
+  background: var(--mds-color-background-base);
+  border: var(--mds-border-thin) solid var(--mds-color-border-subtle);
+  border-radius: var(--mds-radius-full);
+  padding: 0 6px;
+  text-transform: lowercase;
+}
+
 .ext-links {
   margin-top: 6px;
   display: flex;
