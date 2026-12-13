@@ -110,12 +110,12 @@ summary:focus-visible {
 }
 
 .brand-badge {
-  background: var(--mds-color-state-success-bg);
-  color: var(--mds-color-state-success);
-  border: var(--mds-border-thin) solid var(--fcw-border-success);
+  background: var(--mds-color-background-base);
+  color: var(--mds-color-text-secondary);
+  border: var(--mds-border-thin) solid var(--mds-color-border-default);
   font-family: var(--mds-font-mono);
-  font-size: var(--mds-font-size-xs);
-  font-weight: var(--mds-font-weight-semibold);
+  font-size: var(--mds-font-size-2xs);
+  font-weight: var(--mds-font-weight-medium);
   padding: 2px var(--mds-spacing-2);
   border-radius: var(--mds-radius-sm);
   letter-spacing: var(--mds-letter-spacing-wide);
@@ -128,70 +128,115 @@ summary:focus-visible {
   line-height: var(--mds-typography-ui-detail-12-line-height);
 }
 
-/* API Health Strip — pill shape reserved exclusively for live API status indicators */
+/* API Health Strip — Quiet-depth neutral dot badges (zero green wall) */
 .health-strip {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 
+.health-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--mds-radius-full);
+  flex-shrink: 0;
+  background: var(--mds-color-text-disabled);
+}
+
+.health-dot.live {
+  background: var(--mds-color-state-success);
+}
+
+.health-dot.unconfigured,
+.health-dot.muted {
+  background: var(--mds-color-text-disabled);
+}
+
 .health-summary-toggle {
-  display: none;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--mds-spacing-1);
-  font-family: var(--mds-font-mono);
+  gap: 6px;
+  font-family: var(--mds-font-sans);
   font-size: var(--mds-font-size-xs);
-  font-weight: var(--mds-font-weight-semibold);
-  padding: var(--mds-spacing-2) var(--mds-spacing-3);
+  font-weight: var(--mds-font-weight-medium);
+  line-height: var(--mds-typography-ui-label-12-line-height);
+  padding: 6px var(--mds-spacing-3);
   border-radius: var(--mds-radius-full);
   border: var(--mds-border-thin) solid var(--mds-color-border-default);
-  background: var(--mds-color-background-hover);
-  color: var(--mds-color-text-secondary);
+  background: var(--mds-color-background-surface);
+  color: var(--mds-color-text-primary);
   cursor: pointer;
   transition:
     background-color var(--mds-duration-base) var(--mds-ease-default),
     border-color var(--mds-duration-base) var(--mds-ease-default);
 }
 
-.health-summary-toggle.live {
-  background: var(--mds-color-state-success-bg);
-  color: var(--mds-color-state-success);
-  border-color: var(--fcw-border-success);
+.health-summary-toggle:hover {
+  background: var(--mds-color-background-hover);
+}
+
+.health-summary-toggle.unconfigured {
+  color: var(--mds-color-text-secondary);
+}
+
+.health-chevron {
+  color: var(--mds-color-text-muted);
+  font-size: var(--mds-font-size-2xs);
+  line-height: 1;
 }
 
 .health-pills-list {
-  display: flex;
+  display: none;
+  position: absolute;
+  top: calc(100% + var(--mds-spacing-2));
+  right: 0;
+  z-index: var(--mds-z-dropdown);
+  width: max-content;
+  max-width: min(460px, calc(100vw - var(--mds-spacing-8)));
+  padding: var(--mds-spacing-3);
+  border-radius: var(--mds-radius-lg);
+  border: var(--mds-border-thin) solid var(--mds-color-border-default);
+  background: var(--mds-color-background-surface);
+  box-shadow: none;
   flex-wrap: wrap;
   gap: 6px;
 }
 
+.health-strip.expanded .health-pills-list {
+  display: flex;
+}
+
 .health-pill {
-  font-family: var(--mds-font-mono);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mds-font-sans);
   font-size: var(--mds-font-size-xs);
   font-weight: var(--mds-font-weight-medium);
-  padding: 3px 10px;
+  line-height: var(--mds-typography-ui-label-12-line-height);
+  padding: 4px 10px;
   border-radius: var(--mds-radius-full);
-  border: var(--mds-border-thin) solid transparent;
+  border: var(--mds-border-thin) solid var(--mds-color-border-default);
+  background: var(--mds-color-background-surface);
+  color: var(--mds-color-text-primary);
 }
 
-.health-pill.live {
-  background: var(--mds-color-state-success-bg);
-  color: var(--mds-color-state-success);
-  border-color: var(--fcw-border-success);
-}
-
-.health-pill.unconfigured {
-  background: var(--mds-color-background-hover);
-  color: var(--mds-color-text-muted);
-  border-color: var(--mds-color-border-default);
-}
-
+.health-pill.unconfigured,
 .health-pill.muted {
-  background: var(--mds-color-background-hover);
   color: var(--mds-color-text-muted);
-  border-color: var(--mds-color-border-default);
+}
+
+.health-pill-status {
+  font-family: var(--mds-font-mono);
+  font-size: var(--mds-font-size-2xs);
+  color: var(--mds-color-text-secondary);
+}
+
+.health-pill.unconfigured .health-pill-status {
+  color: var(--mds-color-text-muted);
 }
 
 /* Access Key Banner */
@@ -1390,18 +1435,17 @@ summary:focus-visible {
   }
 
   .health-summary-toggle {
-    display: inline-flex;
     min-height: var(--mds-touch-min);
   }
 
   .health-pills-list {
-    display: none;
+    position: static;
     width: 100%;
-    padding-top: var(--mds-spacing-1);
-  }
-
-  .health-strip.expanded .health-pills-list {
-    display: flex;
+    max-width: none;
+    margin-top: var(--mds-spacing-1);
+    padding: var(--mds-spacing-2);
+    border-radius: var(--mds-radius-md);
+    background: var(--mds-color-background-base);
   }
 
   .access-banner-inner {
