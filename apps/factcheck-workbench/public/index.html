@@ -14,7 +14,7 @@
     />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Merriweather:wght@700&display=swap"
     />
     <link rel="stylesheet" href="/tokens.css" />
     <link rel="stylesheet" href="/styles.css" />
@@ -23,8 +23,10 @@
     <header class="topbar">
       <div class="topbar-inner">
         <div class="brand">
-          <span class="brand-badge">0% AI · ZERO LLM</span>
-          <h1>Fact-Check Workbench</h1>
+          <div class="brand-title-row">
+            <h1>Fact-Check Workbench</h1>
+            <span class="brand-badge">0% AI · ZERO LLM</span>
+          </div>
           <p class="subtitle">공식 Open API · 1차 출처 탭 런처 · 결정론적 평가 루틴</p>
         </div>
         <div id="health-strip" class="health-strip" aria-live="polite">
@@ -36,7 +38,12 @@
       </div>
     </header>
 
-    <section id="access-banner" class="access-banner hidden" aria-live="polite">
+    <section
+      id="access-banner"
+      class="access-banner hidden"
+      aria-label="Quota Guard 액세스 키 설정"
+      aria-live="polite"
+    >
       <div class="access-banner-inner">
         <span class="access-label">
           <svg
@@ -68,6 +75,14 @@
           />
           <button id="access-key-save" type="button" class="btn btn-secondary btn-sm">저장</button>
           <button id="access-key-clear" type="button" class="btn btn-ghost btn-sm">지우기</button>
+          <button
+            id="access-key-close"
+            type="button"
+            class="btn btn-ghost btn-sm"
+            aria-label="액세스 키 입력창 접기"
+          >
+            접기
+          </button>
         </div>
       </div>
     </section>
@@ -172,8 +187,8 @@
           <div id="results-notice" class="notice-box hidden" role="status"></div>
           <div id="results-container" class="results-grid">
             <div class="empty-state">
-              검색어를 입력하고 <strong>공식 API 조회</strong>를 누르면 1차 출처 결과가 여기에
-              표시됩니다.
+              샘플 검증 프리셋을 불러오는 중입니다. 검색어를 입력해 <strong>공식 API 조회</strong>를
+              바로 실행할 수도 있습니다.
             </div>
           </div>
         </section>

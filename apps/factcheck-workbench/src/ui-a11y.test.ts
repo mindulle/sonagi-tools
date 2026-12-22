@@ -55,3 +55,51 @@ describe('Fact-Check Workbench P0 UI/A11y/Motion invariants', () => {
     expect(appJs).toContain("removeBtn.setAttribute('aria-label', `제약조건 #${index + 1} 삭제`)");
   });
 });
+
+describe('Fact-Check Workbench Stage 2 quality upgrades', () => {
+  it('keeps the Quota Guard access key panel collapsed by default on initial load and toggles via aria-expanded', () => {
+    expect(html).toContain('id="access-banner"');
+    expect(html).toContain('class="access-banner hidden"');
+    expect(html).toContain('id="access-key-close"');
+
+    const loadHealthBlock = appJs.match(
+      /async function loadHealth\(\)[\s\S]*?strip\.replaceChildren/
+    );
+    expect(loadHealthBlock).not.toBeNull();
+    expect(loadHealthBlock?.[0]).toContain('setAccessBannerOpen(false)');
+    expect(loadHealthBlock?.[0]).not.toContain('showAccessBanner()');
+
+    expect(appJs).toContain("chip.setAttribute('aria-expanded', String(open))");
+    expect(appJs).toContain("chip.setAttribute('aria-controls', 'access-banner')");
+    expect(appJs).toContain('if (response.status === 401)');
+    expect(appJs).toContain('showAccessBanner();');
+  });
+
+  it('provides 1-click offline sample verification presets with 예시 미리보기 badge while preserving live API search', () => {
+    expect(appJs).toContain('개인정보 보호법 제15조');
+    expect(appJs).toContain('경복궁 근정전');
+    expect(appJs).toContain('한글 맞춤법 띄어쓰기');
+    expect(appJs).toContain('예시 미리보기');
+    expect(appJs).toContain('renderIdleResults()');
+    expect(appJs).toContain('renderSamplePreview(');
+    expect(appJs).toContain(
+      'const url = `/api/search?q=${encodeURIComponent(query)}&preset=${encodeURIComponent(currentPreset)}`;'
+    );
+  });
+
+  it('refines masthead editorial typography, tabular counters, and single primary accent restraint', () => {
+    expect(html).toContain('class="brand-title-row"');
+    expect(html).toContain('0% AI · ZERO LLM');
+    const h1Block = css.match(/\.brand h1\s*\{[^}]*\}/);
+    expect(h1Block).not.toBeNull();
+    expect(h1Block?.[0]).toContain('var(--mds-font-serif)');
+
+    const metricValueBlock = css.match(/\.metric-box dd\s*\{[^}]*\}/);
+    expect(metricValueBlock).not.toBeNull();
+    expect(metricValueBlock?.[0]).toContain('font-variant-numeric: tabular-nums;');
+
+    const primaryCtaOccurrences = html.match(/btn-primary/g) ?? [];
+    expect(primaryCtaOccurrences).toHaveLength(1);
+    expect(appJs).not.toContain('btn-primary');
+  });
+});
