@@ -424,7 +424,9 @@ function renderLauncher() {
 
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
+    checkbox.id = `launcher-check-${item.id}`;
     checkbox.checked = checkedLauncherIds.has(item.id);
+    checkbox.setAttribute('aria-label', `${item.label} 선택`);
     checkbox.addEventListener('change', () => {
       if (checkbox.checked) {
         checkedLauncherIds.add(item.id);
@@ -865,6 +867,7 @@ function renderConstraints() {
     input.type = 'text';
     input.value = row.text;
     input.placeholder = `제약조건 #${index + 1}`;
+    input.setAttribute('aria-label', `제약조건 #${index + 1}`);
     input.addEventListener('input', () => {
       constraints[index].text = input.value;
     });
@@ -886,6 +889,7 @@ function renderConstraints() {
     const removeBtn = createEl('button', 'remove-row-btn', '×');
     removeBtn.type = 'button';
     removeBtn.title = '삭제';
+    removeBtn.setAttribute('aria-label', `제약조건 #${index + 1} 삭제`);
     removeBtn.disabled = constraints.length <= 1;
     removeBtn.addEventListener('click', () => {
       if (constraints.length > 1) {
