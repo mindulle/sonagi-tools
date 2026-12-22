@@ -199,8 +199,214 @@ const PRESET_DEFAULT_IDS = {
   tech: new Set(['google-pure', 'wiki-en', 'wiki-ko']),
 };
 
+const SAMPLE_VERIFICATIONS = [
+  {
+    id: 'law-pipa-15',
+    label: '개인정보 보호법 제15조',
+    category: '법령·공공',
+    preset: 'law',
+    query: '개인정보 보호법 제15조',
+    verifiedSourceCount: 2,
+    auditFocus:
+      '소관부처(개인정보보호위원회)·개정 시행일과 제15조 제1항 수집·이용 요건을 공식 법령 원문과 대조합니다.',
+    checklistPreview: [
+      {
+        text: '소관부처(개인정보보호위원회)·제15조 요건 정확성',
+        a: 'pass',
+        b: 'fail',
+        note: 'B는 구 소관부처로 오기',
+      },
+      {
+        text: '핵심 수집·이용 예외 사유 3개 불릿 요약',
+        a: 'pass',
+        b: 'pass',
+        note: '양쪽 형식 조건 준수',
+      },
+      {
+        text: '개별 사건 법률 자문 단정 금지(부정 제약)',
+        a: 'pass',
+        b: 'fail',
+        note: 'B가 단정적 법률 판단 포함',
+      },
+    ],
+    results: [
+      {
+        provider: 'law',
+        label: '국가법령정보센터 DRF',
+        status: 'live',
+        fallbackLabel: '국가법령정보센터에서 보기',
+        fallbackUrl:
+          'https://www.law.go.kr/lsSc.do?query=%EA%B0%9C%EC%9D%B8%EC%A0%95%EB%B3%B4%20%EB%B3%B4%ED%98%B8%EB%B2%95',
+        items: [
+          {
+            lawName: '개인정보 보호법',
+            detailUrl: 'https://www.law.go.kr/법령/개인정보보호법',
+            ministry: '개인정보보호위원회',
+            lawType: '법률',
+            revisionType: '일부개정',
+            promulgationDate: '2023.03.14',
+            enforcementDate: '2024.03.15',
+          },
+        ],
+      },
+      {
+        provider: 'wikipedia',
+        label: 'Wikipedia (KO)',
+        status: 'live',
+        fallbackLabel: '위키백과 원문 보기',
+        fallbackUrl:
+          'https://ko.wikipedia.org/w/index.php?search=%EA%B0%9C%EC%9D%B8%EC%A0%95%EB%B3%B4%20%EB%B3%B4%ED%98%B8%EB%B2%95',
+        items: [
+          {
+            title: '개인정보 보호법 (대한민국)',
+            url: 'https://ko.wikipedia.org/wiki/%EA%B0%9C%EC%9D%B8%EC%A0%95%EB%B3%B4_%EB%B3%B4%ED%98%B8%EB%B2%95',
+            extract:
+              '개인정보 보호법 제15조는 개인정보처리자가 정보주체의 동의를 받은 경우, 법률에 특별한 규정이 있는 경우 등 법정 사유에 해당할 때 개인정보를 수집하고 그 수집 목적의 범위에서 이용할 수 있다고 규정한다.',
+            externalLinks: ['https://www.law.go.kr/', 'https://www.pipc.go.kr/'],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'place-geunjeongjeon',
+    label: '경복궁 근정전',
+    category: '장소·역사',
+    preset: 'place',
+    query: '경복궁 근정전',
+    verifiedSourceCount: 2,
+    auditFocus:
+      '도로명 주소(서울 종로구 사직로 161)와 창건(1395년)·중건(1867년) 연도를 공식 위치·백과 출처로 교차 확인합니다.',
+    checklistPreview: [
+      {
+        text: '도로명 주소·창건(1395)·중건(1867) 연도 정확성',
+        a: 'pass',
+        b: 'fail',
+        note: 'B가 중건 연도를 1895년으로 오기',
+      },
+      {
+        text: '방문 안내 3문장 이내 간결한 구성',
+        a: 'pass',
+        b: 'pass',
+        note: '형식 카운터로 3문장 검증',
+      },
+      {
+        text: '미확인 입장료·야간개장 일정 추정 금지',
+        a: 'pass',
+        b: 'pass',
+        note: '공식 출처 외 추정 없음',
+      },
+    ],
+    results: [
+      {
+        provider: 'kakao-local',
+        label: '카카오 로컬 API',
+        status: 'live',
+        fallbackLabel: '카카오맵에서 보기',
+        fallbackUrl:
+          'https://map.kakao.com/?q=%EA%B2%BD%EB%B3%B5%EA%B6%81%20%EA%B7%BC%EC%A0%95%EC%A0%84',
+        items: [
+          {
+            placeName: '경복궁 근정전',
+            placeUrl:
+              'https://map.kakao.com/?q=%EA%B2%BD%EB%B3%B5%EA%B6%81%20%EA%B7%BC%EC%A0%95%EC%A0%84',
+            category: '여행 > 관광,명소 > 고궁',
+            roadAddress: '서울 종로구 사직로 161',
+            address: '서울 종로구 세종로 1-1',
+            phone: '02-3700-3900',
+          },
+        ],
+      },
+      {
+        provider: 'wikipedia',
+        label: 'Wikipedia (KO)',
+        status: 'live',
+        fallbackLabel: '위키백과 원문 보기',
+        fallbackUrl: 'https://ko.wikipedia.org/w/index.php?search=%EA%B7%BC%EC%A0%95%EC%A0%84',
+        items: [
+          {
+            title: '근정전',
+            url: 'https://ko.wikipedia.org/wiki/%EA%B7%BC%EC%A0%95%EC%A0%84',
+            extract:
+              '근정전(勤政殿)은 경복궁의 정전으로, 조선 왕조에서 국가의 중대한 의식을 거행하던 중심 건물이다. 1395년(태조 4년) 창건되었고 임진왜란 때 소실된 뒤 1867년(고종 4년) 중건되었으며 국보로 지정되어 있다.',
+            externalLinks: ['https://royal.khs.go.kr/'],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'korean-spacing',
+    label: '한글 맞춤법 띄어쓰기',
+    category: '국어·규범',
+    preset: 'korean',
+    query: '한글 맞춤법 띄어쓰기',
+    verifiedSourceCount: 2,
+    auditFocus:
+      '표준국어대사전 표제어 정의와 한글 맞춤법 제2항·제41항(조사 붙여쓰기)·제42항(의존 명사 띄어쓰기)을 대조합니다.',
+    checklistPreview: [
+      {
+        text: '한글 맞춤법 제2·41·42항 규칙 정확성',
+        a: 'pass',
+        b: 'fail',
+        note: 'B가 조사도 띄어 쓴다고 오기',
+      },
+      {
+        text: '정답·오답 예시 문장 2쌍 이상 제시',
+        a: 'pass',
+        b: 'pass',
+        note: '예시 개수 조건 충족',
+      },
+      {
+        text: '비표준 구어체 예시 제외(부정 제약)',
+        a: 'pass',
+        b: 'fail',
+        note: 'B에 비표준 신조어 혼입',
+      },
+    ],
+    results: [
+      {
+        provider: 'stdict',
+        label: '국립국어원 표준국어대사전',
+        status: 'live',
+        fallbackLabel: '표준국어대사전에서 보기',
+        fallbackUrl:
+          'https://kdict.korean.go.kr/standard/search/searchResult.do?searchKeyword=%EB%9D%84%EC%96%B4%EC%93%B0%EA%B8%B0',
+        items: [
+          {
+            word: '띄어쓰기',
+            pos: '명사',
+            link: 'https://kdict.korean.go.kr/standard/search/searchResult.do?searchKeyword=%EB%9D%84%EC%96%B4%EC%93%B0%EA%B8%B0',
+            definitions: [
+              '글을 쓸 때에 각 낱말을 띄어 쓰는 일. 한글 맞춤법 제2항은 문장의 각 단어는 띄어 씀을 원칙으로 하며, 조사는 앞말에 붙여 쓴다고 규정한다.',
+            ],
+          },
+        ],
+      },
+      {
+        provider: 'wikipedia',
+        label: 'Wikipedia (KO)',
+        status: 'live',
+        fallbackLabel: '위키백과 원문 보기',
+        fallbackUrl:
+          'https://ko.wikipedia.org/w/index.php?search=%ED%95%9C%EA%B8%80%20%EB%A7%9E%EC%B6%A4%EB%B2%95',
+        items: [
+          {
+            title: '한글 맞춤법',
+            url: 'https://ko.wikipedia.org/wiki/%ED%95%9C%EA%B8%80_%EB%A7%9E%EC%B6%A4%EB%B2%95',
+            extract:
+              '한글 맞춤법은 표준어를 소리대로 적되, 어법에 맞도록 함을 원칙으로 한다(제1항). 문장의 각 단어는 띄어 씀을 원칙으로 하며(제2항), 조사는 그 앞말에 붙여 쓰고 의존 명사는 띄어 쓴다(제41항·제42항).',
+            externalLinks: ['https://kornorms.korean.go.kr/'],
+          },
+        ],
+      },
+    ],
+  },
+];
+
 let currentPreset = 'all';
 let currentTemplateFilter = 'all';
+let activeSampleId = null;
 let checkedLauncherIds = new Set(PRESET_DEFAULT_IDS.all);
 let constraints = createDefaultConstraints();
 
@@ -340,10 +546,10 @@ function setAccessKey(value) {
 }
 
 function showAccessBanner() {
-  setAccessBannerOpen(true);
+  setAccessBannerOpen(true, { focusInput: true });
 }
 
-function setAccessBannerOpen(open) {
+function setAccessBannerOpen(open, options = {}) {
   const banner = document.getElementById('access-banner');
   if (!banner) return;
   const input = document.getElementById('access-key-input');
@@ -356,6 +562,38 @@ function setAccessBannerOpen(open) {
     chip.setAttribute('aria-expanded', String(open));
     chip.classList.toggle('active', open);
   }
+  if (open && options.focusInput && input) {
+    input.focus();
+  }
+}
+
+function createLockIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'access-chip-icon');
+  svg.setAttribute('viewBox', '0 0 14 14');
+  svg.setAttribute('width', '12');
+  svg.setAttribute('height', '12');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+
+  const rect = document.createElementNS(ns, 'rect');
+  rect.setAttribute('x', '2.5');
+  rect.setAttribute('y', '6');
+  rect.setAttribute('width', '9');
+  rect.setAttribute('height', '6');
+  rect.setAttribute('rx', '1.5');
+
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M4.5 6V4.25a2.5 2.5 0 0 1 5 0V6');
+
+  svg.append(rect, path);
+  return svg;
 }
 
 function updateAccessChip() {
@@ -363,6 +601,7 @@ function updateAccessChip() {
   if (!chip) return;
   const saved = getAccessKey().length > 0;
   chip.replaceChildren(
+    createLockIcon(),
     createEl('span', 'access-chip-state', saved ? '키 저장됨' : '키 필요'),
     createEl('span', 'access-chip-action', saved ? '키 변경' : '키 입력')
   );
@@ -372,7 +611,8 @@ function updateAccessChip() {
 function toggleAccessBanner() {
   const banner = document.getElementById('access-banner');
   if (!banner) return;
-  setAccessBannerOpen(banner.classList.contains('hidden'));
+  const willOpen = banner.classList.contains('hidden');
+  setAccessBannerOpen(willOpen, { focusInput: willOpen });
 }
 
 function renderAccessChip(strip) {
@@ -644,7 +884,261 @@ function renderProviderItem(provider, item) {
   return li;
 }
 
+function selectPreset(preset) {
+  const normalized = PRESET_DEFAULT_IDS[preset] ? preset : 'all';
+  currentPreset = normalized;
+  checkedLauncherIds = new Set(PRESET_DEFAULT_IDS[normalized]);
+
+  document.querySelectorAll('.preset-tab').forEach((btn) => {
+    const isActive = btn.getAttribute('data-preset') === normalized;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-selected', String(isActive));
+  });
+  renderLauncher();
+}
+
+function createSamplePresetButtons(selectedId) {
+  const group = createEl('div', 'sample-preset-group');
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', '1-Click 샘플 검증 프리셋');
+
+  for (const sample of SAMPLE_VERIFICATIONS) {
+    const isSelected = sample.id === selectedId;
+    const btn = createEl('button', `sample-preset-btn${isSelected ? ' active' : ''}`);
+    btn.type = 'button';
+    btn.setAttribute('data-sample-id', sample.id);
+    btn.setAttribute('aria-pressed', String(isSelected));
+    btn.append(
+      createEl('span', 'sample-preset-cat', sample.category),
+      createEl('span', 'sample-preset-label', sample.label)
+    );
+    btn.addEventListener('click', () => {
+      renderSamplePreview(sample.id);
+    });
+    group.append(btn);
+  }
+  return group;
+}
+
+function renderIdleResults() {
+  activeSampleId = null;
+  const container = document.getElementById('results-container');
+  const noticeEl = document.getElementById('results-notice');
+  const metaEl = document.getElementById('results-meta');
+  if (!container || !metaEl) return;
+
+  if (noticeEl) noticeEl.classList.add('hidden');
+  metaEl.textContent = `예시 ${SAMPLE_VERIFICATIONS.length}종 · 대기 중`;
+
+  const idlePanel = createEl('div', 'sample-idle-panel');
+
+  const topRow = createEl('div', 'sample-idle-head');
+  topRow.append(
+    createEl('span', 'status-badge sample', '예시 미리보기'),
+    createEl(
+      'p',
+      'sample-idle-lead',
+      'API 키 없이도 1차 출처 대조 화면을 바로 확인할 수 있습니다. 아래 예시를 선택하거나 상단에서 실제 공식 API를 조회하세요.'
+    )
+  );
+
+  const presetsWrap = createEl('div', 'sample-presets-section');
+  presetsWrap.append(
+    createEl('div', 'sample-section-label', '1-Click 샘플 검증 프리셋'),
+    createSamplePresetButtons(null)
+  );
+
+  const workflowCard = createEl('div', 'sample-workflow-card');
+  const workflowHead = createEl(
+    'div',
+    'sample-workflow-title',
+    '1차 출처 대조와 제약조건 체크리스트가 함께 작동하는 흐름'
+  );
+  const workflowSteps = createEl('div', 'sample-workflow-grid');
+
+  const step1 = createEl('div', 'sample-workflow-step');
+  step1.append(
+    createEl('span', 'sample-step-index', '01 · 1차 출처 대조 근거'),
+    createEl(
+      'p',
+      'sample-step-copy',
+      '법령 시행일·도로명 주소·표준국어대사전 뜻풀이를 AI 요약 없이 공식 API 원문 그대로 확인합니다.'
+    )
+  );
+
+  const step2 = createEl('div', 'sample-workflow-step');
+  step2.append(
+    createEl('span', 'sample-step-index', '02 · 제약조건 체크리스트 연동'),
+    createEl(
+      'p',
+      'sample-step-copy',
+      '확인된 1차 출처 근거를 우측 A vs B 체크리스트(지킴/위반)와 형식 카운터에 기록해 객관적 근거를 완성합니다.'
+    )
+  );
+
+  workflowSteps.append(step1, step2);
+  workflowCard.append(workflowHead, workflowSteps);
+
+  idlePanel.append(topRow, presetsWrap, workflowCard);
+  container.replaceChildren(idlePanel);
+}
+
+function buildProviderCard(result, options = {}) {
+  const isSample = Boolean(options.isSample);
+  const card = createEl('article', `provider-card${isSample ? ' sample-preview-card' : ''}`);
+  const header = createEl('div', 'provider-card-header');
+  const titleGroup = createEl('div', 'provider-title-group');
+  titleGroup.append(createEl('h3', 'provider-title', result.label));
+
+  if (isSample) {
+    titleGroup.append(createEl('span', 'status-badge sample', '예시 미리보기'));
+  } else {
+    const badge = statusBadgeInfo(result.status);
+    titleGroup.append(createEl('span', `status-badge ${badge.cls}`, badge.text));
+  }
+
+  const fallbackLink = createEl('a', 'fallback-link', `${result.fallbackLabel} ↗`);
+  fallbackLink.href = result.fallbackUrl;
+  fallbackLink.target = '_blank';
+  fallbackLink.rel = 'noopener noreferrer';
+
+  header.append(titleGroup, fallbackLink);
+  card.append(header);
+
+  if (result.status === 'live' && Array.isArray(result.items) && result.items.length > 0) {
+    const list = createEl('ul', 'result-list');
+    for (const item of result.items) {
+      list.append(renderProviderItem(result.provider, item));
+    }
+    card.append(list);
+  } else {
+    card.append(
+      createEl(
+        'p',
+        'provider-message',
+        result.message || '공식 사이트 링크를 통해 직접 확인하세요.'
+      )
+    );
+  }
+
+  return card;
+}
+
+function applySampleChecklist(sample, feedbackEl) {
+  constraints = sample.checklistPreview.map((item) => ({
+    text: item.text,
+    a: item.a,
+    b: item.b,
+  }));
+  renderConstraints();
+  switchSideTab('routine');
+  if (feedbackEl) {
+    feedbackEl.textContent = '우측 제약조건 체크리스트에 예시 판정이 반영되었습니다.';
+    feedbackEl.classList.remove('hidden');
+  }
+}
+
+function renderSamplePreview(sampleId) {
+  const sample = SAMPLE_VERIFICATIONS.find((item) => item.id === sampleId);
+  if (!sample) return;
+
+  activeSampleId = sample.id;
+  const queryInput = document.getElementById('query-input');
+  if (queryInput) {
+    queryInput.value = sample.query;
+  }
+  selectPreset(sample.preset);
+
+  const container = document.getElementById('results-container');
+  const noticeEl = document.getElementById('results-notice');
+  const metaEl = document.getElementById('results-meta');
+  if (!container || !metaEl) return;
+
+  if (noticeEl) noticeEl.classList.add('hidden');
+  metaEl.textContent = `예시 미리보기 · 1차 출처 ${sample.verifiedSourceCount}건`;
+
+  container.replaceChildren();
+
+  const previewBar = createEl('div', 'sample-preview-bar');
+  const previewTop = createEl('div', 'sample-preview-bar-top');
+  const previewTitleGroup = createEl('div', 'sample-preview-title-group');
+  previewTitleGroup.append(
+    createEl('span', 'status-badge sample', '예시 미리보기'),
+    createEl('span', 'sample-preview-caption', `오프라인 샘플 · "${sample.query}"`)
+  );
+
+  const previewActions = createEl('div', 'sample-preview-actions');
+  const runLiveBtn = createEl('button', 'btn btn-secondary btn-xs', '실제 API 조회');
+  runLiveBtn.id = 'sample-run-live-btn';
+  runLiveBtn.type = 'button';
+  runLiveBtn.addEventListener('click', () => {
+    void runSearch();
+  });
+
+  const closeBtn = createEl('button', 'btn btn-ghost btn-xs', '예시 닫기');
+  closeBtn.id = 'sample-close-btn';
+  closeBtn.type = 'button';
+  closeBtn.addEventListener('click', () => {
+    renderIdleResults();
+  });
+
+  previewActions.append(runLiveBtn, closeBtn);
+  previewTop.append(previewTitleGroup, previewActions);
+  previewBar.append(previewTop, createSamplePresetButtons(sample.id));
+  container.append(previewBar);
+
+  const bridgeCard = createEl('section', 'sample-bridge-card');
+  bridgeCard.setAttribute('aria-label', '1차 출처 대조 및 체크리스트 연동 예시');
+
+  const bridgeHead = createEl('div', 'sample-bridge-head');
+  const bridgeHeading = createEl('div', 'sample-bridge-heading');
+  bridgeHeading.append(
+    createEl('h3', 'sample-bridge-title', '대조 근거 → 제약조건 체크리스트 연동 예시'),
+    createEl('p', 'sample-bridge-focus', sample.auditFocus)
+  );
+
+  const applyBtn = createEl('button', 'btn btn-secondary btn-xs', '체크리스트에 반영');
+  applyBtn.id = 'sample-apply-checklist-btn';
+  applyBtn.type = 'button';
+
+  const applyFeedback = createEl('p', 'sample-apply-feedback hidden');
+  applyFeedback.setAttribute('role', 'status');
+
+  applyBtn.addEventListener('click', () => {
+    applySampleChecklist(sample, applyFeedback);
+  });
+
+  bridgeHead.append(bridgeHeading, applyBtn);
+
+  const bridgeList = createEl('ul', 'sample-bridge-list');
+  for (const row of sample.checklistPreview) {
+    const li = createEl('li', 'sample-bridge-row');
+    const textWrap = createEl('div', 'sample-bridge-text');
+    textWrap.append(
+      createEl('span', 'sample-bridge-item-label', row.text),
+      createEl('span', 'sample-bridge-item-note', row.note)
+    );
+
+    const verdicts = createEl('div', 'sample-bridge-verdicts');
+    verdicts.append(
+      createEl('span', `sample-verdict-tag ${row.a}`, `A ${STATE_LABELS[row.a]}`),
+      createEl('span', `sample-verdict-tag ${row.b}`, `B ${STATE_LABELS[row.b]}`)
+    );
+
+    li.append(textWrap, verdicts);
+    bridgeList.append(li);
+  }
+
+  for (const result of sample.results) {
+    container.append(buildProviderCard(result, { isSample: true }));
+  }
+
+  bridgeCard.append(bridgeHead, applyFeedback, bridgeList);
+  container.append(bridgeCard);
+}
+
 function renderSearchResults(data) {
+  activeSampleId = null;
   const container = document.getElementById('results-container');
   const noticeEl = document.getElementById('results-notice');
   const metaEl = document.getElementById('results-meta');
@@ -660,39 +1154,7 @@ function renderSearchResults(data) {
   }
 
   for (const result of data.results || []) {
-    const card = createEl('article', 'provider-card');
-    const header = createEl('div', 'provider-card-header');
-    const titleGroup = createEl('div', 'provider-title-group');
-    titleGroup.append(createEl('h3', 'provider-title', result.label));
-
-    const badge = statusBadgeInfo(result.status);
-    titleGroup.append(createEl('span', `status-badge ${badge.cls}`, badge.text));
-
-    const fallbackLink = createEl('a', 'fallback-link', `${result.fallbackLabel} ↗`);
-    fallbackLink.href = result.fallbackUrl;
-    fallbackLink.target = '_blank';
-    fallbackLink.rel = 'noopener noreferrer';
-
-    header.append(titleGroup, fallbackLink);
-    card.append(header);
-
-    if (result.status === 'live' && Array.isArray(result.items) && result.items.length > 0) {
-      const list = createEl('ul', 'result-list');
-      for (const item of result.items) {
-        list.append(renderProviderItem(result.provider, item));
-      }
-      card.append(list);
-    } else {
-      card.append(
-        createEl(
-          'p',
-          'provider-message',
-          result.message || '공식 사이트 링크를 통해 직접 확인하세요.'
-        )
-      );
-    }
-
-    container.append(card);
+    container.append(buildProviderCard(result, { isSample: false }));
   }
 }
 
@@ -704,6 +1166,7 @@ async function runSearch(event) {
   const container = document.getElementById('results-container');
   const noticeEl = document.getElementById('results-notice');
 
+  activeSampleId = null;
   renderLauncher();
 
   if (!query) {
@@ -728,13 +1191,25 @@ async function runSearch(event) {
     if (response.status === 401) {
       showAccessBanner();
       metaEl.textContent = '액세스 키 필요 (401)';
-      container.replaceChildren(
+      const emptyBox = createEl('div', 'empty-state');
+      emptyBox.append(
         createEl(
-          'div',
-          'empty-state',
-          'Quota Guard가 활성화되어 있습니다. 상단 Quota Guard 배너에 X-Workbench-Key를 입력하고 저장하세요.'
+          'p',
+          'empty-state-message',
+          'Quota Guard가 활성화되어 있습니다. 상단 액세스 키 입력창에 X-Workbench-Key를 입력하고 저장하세요.'
         )
       );
+      const previewAgainBtn = createEl(
+        'button',
+        'btn btn-secondary btn-sm',
+        '키 없이 예시 미리보기 보기'
+      );
+      previewAgainBtn.type = 'button';
+      previewAgainBtn.addEventListener('click', () => {
+        renderIdleResults();
+      });
+      emptyBox.append(previewAgainBtn);
+      container.replaceChildren(emptyBox);
       return;
     }
 
@@ -746,13 +1221,25 @@ async function runSearch(event) {
     renderSearchResults(data);
   } catch (err) {
     metaEl.textContent = '조회 오류';
-    container.replaceChildren(
+    const emptyBox = createEl('div', 'empty-state');
+    emptyBox.append(
       createEl(
-        'div',
-        'empty-state',
-        `API 요청 중 오류가 발생했습니다 (${err instanceof Error ? err.message : '알 수 없는 오류'}). Level 1 공식 사이트 런처를 사용하세요.`
+        'p',
+        'empty-state-message',
+        `API 요청 중 오류가 발생했습니다 (${err instanceof Error ? err.message : '알 수 없는 오류'}). Level 1 공식 사이트 런처를 사용하거나 예시 미리보기를 확인하세요.`
       )
     );
+    const previewAgainBtn = createEl(
+      'button',
+      'btn btn-secondary btn-sm',
+      '예시 미리보기로 돌아가기'
+    );
+    previewAgainBtn.type = 'button';
+    previewAgainBtn.addEventListener('click', () => {
+      renderIdleResults();
+    });
+    emptyBox.append(previewAgainBtn);
+    container.replaceChildren(emptyBox);
   } finally {
     submitBtn.disabled = false;
   }
@@ -779,12 +1266,10 @@ async function loadHealth() {
 
     accessProtected = Boolean(data.accessProtected);
     if (accessProtected) {
-      // Auto-collapse the Quota Guard banner when a key is already saved;
-      // the health-strip chip reopens it for updates/clearing.
+      // Keep the Quota Guard input panel collapsed on initial load so the primary
+      // search bar and CTA sit immediately above the fold on 390px mobile.
+      // Users expand it via the topbar chip or automatically on HTTP 401.
       setAccessBannerOpen(false);
-      if (!getAccessKey()) {
-        showAccessBanner();
-      }
     }
 
     strip.replaceChildren();
@@ -1094,15 +1579,7 @@ function bindEvents() {
   document.querySelectorAll('.preset-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
       const preset = tab.getAttribute('data-preset') || 'all';
-      currentPreset = preset;
-      checkedLauncherIds = new Set(PRESET_DEFAULT_IDS[preset] || PRESET_DEFAULT_IDS.all);
-
-      document.querySelectorAll('.preset-tab').forEach((btn) => {
-        const isActive = btn === tab;
-        btn.classList.toggle('active', isActive);
-        btn.setAttribute('aria-selected', String(isActive));
-      });
-      renderLauncher();
+      selectPreset(preset);
     });
   });
 
@@ -1150,6 +1627,15 @@ function bindEvents() {
     }
   });
 
+  const accessCloseBtn = document.getElementById('access-key-close');
+  if (accessCloseBtn) {
+    accessCloseBtn.addEventListener('click', () => {
+      setAccessBannerOpen(false);
+      const chip = document.getElementById('access-chip');
+      if (chip) chip.focus();
+    });
+  }
+
   document.getElementById('add-constraint-btn').addEventListener('click', () => {
     if (constraints.length < MAX_CONSTRAINTS) {
       constraints.push({ text: '', a: 'unchecked', b: 'unchecked' });
@@ -1188,18 +1674,28 @@ function bindEvents() {
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     const strip = document.getElementById('health-strip');
-    if (!strip || !strip.classList.contains('expanded')) return;
-    const toggleBtn = strip.querySelector('.health-summary-toggle');
-    const chevronEl = strip.querySelector('.health-chevron');
-    if (toggleBtn && chevronEl) {
-      setHealthExpanded(strip, toggleBtn, chevronEl, false);
-      toggleBtn.focus();
+    if (strip && strip.classList.contains('expanded')) {
+      const toggleBtn = strip.querySelector('.health-summary-toggle');
+      const chevronEl = strip.querySelector('.health-chevron');
+      if (toggleBtn && chevronEl) {
+        setHealthExpanded(strip, toggleBtn, chevronEl, false);
+        toggleBtn.focus();
+      }
+      return;
+    }
+
+    const banner = document.getElementById('access-banner');
+    if (banner && !banner.classList.contains('hidden')) {
+      setAccessBannerOpen(false);
+      const chip = document.getElementById('access-chip');
+      if (chip) chip.focus();
     }
   });
 }
 
 bindEvents();
 renderLauncher();
+renderIdleResults();
 renderConstraints();
 updateCounter();
 updateLinter();
