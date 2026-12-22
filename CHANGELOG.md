@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.11.0](https://github.com/mindulle/sonagi-tools/compare/v1.10.0...v1.11.0) (2026-12-13)
+
+
+### Features
+
+* **cli:** add press command delegation ([#130](https://github.com/mindulle/sonagi-tools/issues/130)) ([7c0214e](https://github.com/mindulle/sonagi-tools/commit/7c0214e3b8745b6a337d39459a429a1a9a31549f))
+* **factcheck-workbench:** add AI-free Level 1 + Level 2 official API workbench ([#149](https://github.com/mindulle/sonagi-tools/issues/149)) ([0736c82](https://github.com/mindulle/sonagi-tools/commit/0736c82d4f84a27e36f1e9e5d317d45d8be18be1))
+* **factcheck-workbench:** add DA vocabulary reference and Korean pitfall rules ([#158](https://github.com/mindulle/sonagi-tools/issues/158)) ([7b354b3](https://github.com/mindulle/sonagi-tools/commit/7b354b3bbba3a1963bfd40113dc5a0740e01b271))
+* **factcheck-workbench:** add deterministic English rationale linter and view-only guides ([#150](https://github.com/mindulle/sonagi-tools/issues/150)) ([82c3580](https://github.com/mindulle/sonagi-tools/commit/82c3580b9c1aa93358c49e90487fe895dd32d0d7))
+* **factcheck-workbench:** add SearXNG general web search + naver webkr preset ([#156](https://github.com/mindulle/sonagi-tools/issues/156)) ([e144514](https://github.com/mindulle/sonagi-tools/commit/e144514a1ec9b8815b53286c39077ed774470874))
+* **factcheck-workbench:** apply mindulle-design-system tokens and visual language ([#152](https://github.com/mindulle/sonagi-tools/issues/152)) ([c395389](https://github.com/mindulle/sonagi-tools/commit/c395389dce35d11b16a9ddec43ad1cbe1223bb7d))
+* **scripts:** add Jina-based Upwork job scanner ([#128](https://github.com/mindulle/sonagi-tools/issues/128)) ([2131ebd](https://github.com/mindulle/sonagi-tools/commit/2131ebdb5cc3c4f0e590b522b0dc704af02b2140))
+
+
+### Bug Fixes
+
+* **factcheck-workbench:** fix law.go.kr DRF Referer, error handling, and OC leak ([#153](https://github.com/mindulle/sonagi-tools/issues/153)) ([fb9ff68](https://github.com/mindulle/sonagi-tools/commit/fb9ff6837c86102f60af94ceb4e49e54776d0008))
+* **factcheck-workbench:** migrate stdict provider and URLs to kdict.korean.go.kr ([#154](https://github.com/mindulle/sonagi-tools/issues/154)) ([d721607](https://github.com/mindulle/sonagi-tools/commit/d7216078e43f40ee070ed17e8f2254c8fab09264))
+
 ## [1.10.0](https://github.com/mindulle/sonagi-tools/compare/v1.9.0...v1.10.0) (2026-11-05)
 
 
