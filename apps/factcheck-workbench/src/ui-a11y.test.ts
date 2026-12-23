@@ -106,9 +106,9 @@ describe('Fact-Check Workbench Stage 2 quality upgrades', () => {
 });
 
 describe('Mindulle Option 1 (THE SINGLE SEED) brand sync', () => {
-  it('replaces empty data:, favicon with canonical Option 1 responsive favicon.svg', () => {
+  it('wires PWA icon.svg in index.html and retains canonical Option 1 responsive favicon.svg', () => {
     expect(html).not.toContain('href="data:,"');
-    expect(html).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg" />');
+    expect(html).toContain('<link rel="icon" href="/icon.svg" type="image/svg+xml" />');
     expect(faviconSvg).toContain('Option 1: THE SINGLE SEED');
     expect(faviconSvg).toContain('M 14.4 20.2 A 19.2 19.2 0 0 1 49.6 20.2');
     expect(faviconSvg).toContain('M 22.4 28.2 A 11.2 11.2 0 0 1 41.6 28.2');
