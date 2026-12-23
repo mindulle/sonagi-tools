@@ -25,6 +25,9 @@
 
 body {
   margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
   font-family: var(--mds-font-sans);
   background: var(--mds-color-background-base);
   color: var(--mds-color-text-primary);
@@ -123,6 +126,46 @@ summary:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--mds-spacing-2);
+}
+
+.brand-mark-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  margin-left: -4px;
+  border-radius: var(--mds-radius-base);
+  color: var(--mds-color-text-primary);
+  text-decoration: none;
+  transition:
+    background-color var(--mds-duration-base) var(--mds-ease-default),
+    color var(--mds-duration-base) var(--mds-ease-default);
+}
+
+.brand-mark-link:hover {
+  background: var(--mds-color-background-hover);
+  color: var(--mds-color-brand-primary);
+}
+
+.brand-mark-svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.brand-mark-ink {
+  stroke: currentColor;
+}
+
+.brand-mark-echo {
+  stroke: currentColor;
+  opacity: 0.52;
+}
+
+.brand-mark-seed {
+  fill: var(--mds-color-brand-ink);
 }
 
 .brand h1 {
@@ -387,6 +430,8 @@ summary:focus-visible {
 
 /* Main Grid — 1200px max-width, 24px gutter, 1.55fr : 1fr desktop split */
 .layout {
+  width: 100%;
+  flex: 1 0 auto;
   max-width: var(--mds-breakpoint-desktop-max-width);
   margin: 0 auto;
   padding: var(--mds-spacing-6) var(--mds-spacing-6) var(--mds-spacing-12);
@@ -2020,6 +2065,73 @@ summary:focus-visible {
   border-radius: var(--mds-radius-sm);
 }
 
+/* Quiet Mindulle Studio Family Footer */
+.studio-footer {
+  border-top: var(--mds-border-thin) solid var(--mds-color-border-default);
+  background: var(--mds-color-background-base);
+  color: var(--mds-color-text-muted);
+}
+
+.studio-footer-inner {
+  max-width: var(--mds-breakpoint-desktop-max-width);
+  margin: 0 auto;
+  padding: var(--mds-spacing-4) var(--mds-spacing-6);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mds-spacing-2) var(--mds-spacing-4);
+  font-size: var(--mds-font-size-xs);
+  line-height: var(--mds-typography-ui-label-12-line-height);
+}
+
+.studio-footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mds-font-mono);
+  font-size: var(--mds-font-size-xs);
+  font-weight: var(--mds-font-weight-semibold);
+  letter-spacing: var(--mds-letter-spacing-wider);
+  color: var(--mds-color-text-secondary);
+  text-decoration: none;
+  transition: color var(--mds-duration-base) var(--mds-ease-default);
+}
+
+.studio-footer-brand:hover {
+  color: var(--mds-color-text-primary);
+}
+
+.studio-footer-mark {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.studio-footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--mds-spacing-2);
+}
+
+.studio-footer-link {
+  color: var(--mds-color-text-secondary);
+  text-decoration: none;
+  font-weight: var(--mds-font-weight-medium);
+  transition: color var(--mds-duration-base) var(--mds-ease-default);
+}
+
+.studio-footer-link:hover {
+  color: var(--mds-color-brand-primary);
+}
+
+.studio-footer-sep {
+  color: var(--mds-color-text-disabled);
+  user-select: none;
+}
+
 /* Responsive — Mobile (<= 640px, verified at 390px) */
 @media (max-width: 640px) {
   :root {
@@ -2034,6 +2146,21 @@ summary:focus-visible {
   .brand {
     width: 100%;
     gap: 2px;
+  }
+
+  .brand-title-row {
+    gap: 6px;
+  }
+
+  .brand-mark-link {
+    width: 26px;
+    height: 26px;
+    margin-left: -3px;
+  }
+
+  .brand-mark-svg {
+    width: 18px;
+    height: 18px;
   }
 
   .brand h1 {
@@ -2165,6 +2292,11 @@ summary:focus-visible {
 
   .metrics-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .studio-footer-inner {
+    padding: var(--mds-spacing-4) var(--mds-breakpoint-mobile-margin);
+    justify-content: flex-start;
   }
 }
 

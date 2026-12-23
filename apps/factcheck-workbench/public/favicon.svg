@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <!-- Mindulle Responsive Favicon 64 — Option 1: THE SINGLE SEED -->
+  <style>
+    :root {
+      --ink: #161616;
+      --seed: #B4690E;
+      --echo-opacity: 0.52;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ink: #F5F0E6;
+        --seed: #FFC852;
+        --echo-opacity: 0.48;
+      }
+    }
+    .mark-ink { stroke: var(--ink); stroke-width: 2.4; }
+    .mark-echo { stroke: var(--ink); stroke-width: 1.5; opacity: var(--echo-opacity); }
+    .mark-seed { fill: var(--seed); }
+    @media (max-width: 36px) {
+      .mark-ink { stroke-width: 3.8; }
+      .mark-echo { display: none; }
+    }
+  </style>
+
+  <!-- 1. Outer Open Arc -->
+  <path d="M 14.4 20.2 A 19.2 19.2 0 0 1 49.6 20.2" stroke-linecap="round" class="mark-ink" />
+
+  <!-- 2. Inner Hairline Echo Arc (auto-hidden below 36px) -->
+  <path d="M 22.4 28.2 A 11.2 11.2 0 0 1 41.6 28.2" stroke-linecap="round" class="mark-echo" />
+
+  <!-- 3. Architectural Vertical Stem -->
+  <line x1="32" y1="15.4" x2="32" y2="47.4" stroke-linecap="round" class="mark-ink" />
+
+  <!-- 4. Burnished Amber Seed Dot -->
+  <circle cx="32" cy="53" r="3.8" class="mark-seed" />
+</svg>

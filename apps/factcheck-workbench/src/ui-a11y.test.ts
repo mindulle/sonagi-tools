@@ -9,6 +9,7 @@ const publicDir = resolve(here, '..', 'public');
 const html = readFileSync(resolve(publicDir, 'index.html'), 'utf-8');
 const css = readFileSync(resolve(publicDir, 'styles.css'), 'utf-8');
 const appJs = readFileSync(resolve(publicDir, 'app.js'), 'utf-8');
+const faviconSvg = readFileSync(resolve(publicDir, 'favicon.svg'), 'utf-8');
 
 describe('Fact-Check Workbench P0 UI/A11y/Motion invariants', () => {
   it('keeps topbar non-sticky to avoid scroll overlaps across viewports', () => {
@@ -101,5 +102,36 @@ describe('Fact-Check Workbench Stage 2 quality upgrades', () => {
     const primaryCtaOccurrences = html.match(/btn-primary/g) ?? [];
     expect(primaryCtaOccurrences).toHaveLength(1);
     expect(appJs).not.toContain('btn-primary');
+  });
+});
+
+describe('Mindulle Option 1 (THE SINGLE SEED) brand sync', () => {
+  it('replaces empty data:, favicon with canonical Option 1 responsive favicon.svg', () => {
+    expect(html).not.toContain('href="data:,"');
+    expect(html).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg" />');
+    expect(faviconSvg).toContain('Option 1: THE SINGLE SEED');
+    expect(faviconSvg).toContain('M 14.4 20.2 A 19.2 19.2 0 0 1 49.6 20.2');
+    expect(faviconSvg).toContain('M 22.4 28.2 A 11.2 11.2 0 0 1 41.6 28.2');
+    expect(faviconSvg).toContain('x1="32" y1="15.4" x2="32" y2="47.4"');
+    expect(faviconSvg).toContain('cx="32" cy="53" r="3.8"');
+  });
+
+  it('renders a quiet Option 1 brand emblem in the header linking to Atelier', () => {
+    expect(html).toContain('class="brand-mark-link"');
+    expect(html).toContain('href="https://atelier.sonagi.space/"');
+    expect(html).toContain('title="Mindulle Studio"');
+    expect(html).toContain('class="brand-mark-svg"');
+    expect(html).toContain('d="M 14.4 20.2 A 19.2 19.2 0 0 1 49.6 20.2"');
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+
+  it('renders the minimalist 4-surface Mindulle Studio family footer', () => {
+    expect(html).toContain('class="studio-footer"');
+    expect(html).toContain('MINDULLE STUDIO');
+    expect(html).toContain('class="studio-footer-mark"');
+    expect(html).toContain('href="https://atelier.sonagi.space/"');
+    expect(html).toContain('href="https://design.sonagi.space/"');
+    expect(html).toContain('href="https://blog.sonagi.space/"');
+    expect(html).toContain('href="https://github.com/mindulle"');
   });
 });
