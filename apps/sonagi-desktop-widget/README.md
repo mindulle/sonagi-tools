@@ -39,14 +39,14 @@
 - 프레임 없는 창(`decorations: false`), 작업 표시줄 제외(`skip_taskbar: true`), 최소 `340×480`, 기본 `400×760`입니다.
 - 첫 실행 위치는 주 모니터 작업 영역 오른쪽 위, 여백 24px입니다.
 - 상단 32px 헤더(`data-tauri-drag-region`)를 드래그하면 창이 이동합니다. `창 위치 잠금 / 이동 허용`을 켜면 드래그와 리사이즈가 막힙니다.
-- 창 위치·크기와 `pinned_to_desktop`, `always_on_top`, `locked`, `autostart` 설정은 `%APPDATA%\SonagiDesktopWidget\state.json`에 저장됩니다.
+- 창 위치·크기와 `pinned_to_desktop`, `always_on_top`, `locked`, `autostart` 설정은 `%APPDATA%\SonagiDesktopWidget\state.json`에 저장됩니다. 위치·크기는 DPI 스케일을 반영한 논리 픽셀 단위로 저장·복원됩니다.
 - 기본 모드는 바탕화면 수준 고정입니다. Windows 11 24H2 이상에서 `WorkerW` 재부모화는 WebView2 키보드·IME 입력(특히 한글 조합)을 깨뜨리므로 사용하지 않습니다. 대신 `WS_EX_TOOLWINDOW`(Alt+Tab·작업 표시줄에서 제외) + `HWND_BOTTOM` + `WM_WINDOWPOSCHANGING` Z-순서 클램프 + `Win+D` 최소화 감지 시 `SW_RESTORE` 복원을 사용합니다. 이 방식은 한글 IME 입력이 정상 동작하면서 평소에는 일반 앱 뒤에 고정됩니다.
 - 입력이 필요할 때는 트레이 메뉴 `입력용 앞으로 가져오기 (항상 위 토글)`로 `always_on_top`을 켜면 앞으로 올라와 한글 입력을 그대로 쓸 수 있습니다. 다시 끄면 바탕화면 고정으로 돌아갑니다.
 
 ## 보안
 
 - WebView 내 탐색은 `https://lab.sonagi.space`와 내장된 로컬 `fallback.html`만 허용합니다.
-- `https://fava.lab.sonagi.space`, `https://wiki.lab.sonagi.space` 등 외부 `https` 링크는 `tauri-plugin-opener`로 시스템 기본 브라우저에서 엽니다.
+- `https://fava.lab.sonagi.space`, `https://wiki.lab.sonagi.space`, `https://lab.sonagi.space/` 등 외부 `https`/`http` 링크(`target="_blank"` 포함)는 `tauri-plugin-opener`로 시스템 기본 브라우저에서 엽니다. `javascript:`, `file:`, `data:` 등 스킴과 로컬 Tauri 자산 출처는 거부합니다.
 - `http://`, `javascript:`, `file:` 및 알 수 없는 출처는 거부합니다.
 - Tauri capability는 메인 창의 헤더 드래그에 필요한 `core:window:allow-start-dragging`과 `core:window:allow-internal-toggle-maximize`만 부여하며, 원격 출처는 `https://lab.sonagi.space/*`로 제한합니다.
 

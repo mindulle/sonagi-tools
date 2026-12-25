@@ -37,6 +37,7 @@ pub fn fallback_url() -> &'static str {
 }
 
 /// Persisted widget state stored in `%APPDATA%/SonagiDesktopWidget/state.json`.
+/// Coordinates and dimensions are stored in logical pixels (DPI-independent).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WidgetState {
@@ -95,7 +96,7 @@ pub fn state_path(appdata: &Path) -> PathBuf {
     appdata.join(STATE_DIR_NAME).join(STATE_FILE_NAME)
 }
 
-/// Monitor work area in physical pixels.
+/// Monitor work area in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WorkArea {
     pub x: i32,
@@ -104,13 +105,57 @@ pub struct WorkArea {
     pub height: u32,
 }
 
-/// Window rectangle in physical pixels.
+/// Window rectangle in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WindowBounds {
     pub x: i32,
     pub y: i32,
     pub width: u32,
     pub height: u32,
+}
+
+/// Guard against invalid/zero DPI values coming from the OS.
+pub fn normalized_scale_factor(scale_factor: f64) -> f64 {
+    if scale_factor.is_finite() && scale_factor > 0.0 {
+        scale_factor
+    } else {
+        1.0
+    }
+}
+
+/// Convert a physical pixel coordinate to logical pixels (DPI-aware).
+pub fn physical_to_logical_i32(physical: i32, scale_factor: f64) -> i32 {
+    let scale = normalized_scale_factor(scale_factor);
+    (physical as f64 / scale).round() as i32
+}
+
+/// Convert a physical pixel length to logical pixels (DPI-aware).
+pub fn physical_to_logical_u32(physical: u32, scale_factor: f64) -> u32 {
+    let scale = normalized_scale_factor(scale_factor);
+    (physical as f64 / scale).round().max(0.0) as u32
+}
+
+/// Convert a logical pixel coordinate to physical pixels (DPI-aware).
+pub fn logical_to_physical_i32(logical: i32, scale_factor: f64) -> i32 {
+    let scale = normalized_scale_factor(scale_factor);
+    (logical as f64 * scale).round() as i32
+}
+
+/// Convert a logical pixel length to physical pixels (DPI-aware).
+pub fn logical_to_physical_u32(logical: u32, scale_factor: f64) -> u32 {
+    let scale = normalized_scale_factor(scale_factor);
+    (logical as f64 * scale).round().max(0.0) as u32
+}
+
+/// Convert Tauri's physical monitor work area into logical pixels so it can be
+/// compared/clamped against logical window sizes and positions.
+pub fn physical_work_area_to_logical(physical: WorkArea, scale_factor: f64) -> WorkArea {
+    WorkArea {
+        x: physical_to_logical_i32(physical.x, scale_factor),
+        y: physical_to_logical_i32(physical.y, scale_factor),
+        width: physical_to_logical_u32(physical.width, scale_factor).max(1),
+        height: physical_to_logical_u32(physical.height, scale_factor).max(1),
+    }
 }
 
 /// Clamp window size (min 340x480, max work area) and position onto work area.
@@ -241,6 +286,25 @@ pub fn should_open_external(raw: &str) -> bool {
     navigation_decision(raw) == NavigationDecision::OpenExternal
 }
 
+/// Decide whether a `target="_blank"` / `window.open` request should be handed
+/// to the system default browser via `tauri-plugin-opener`.
+///
+/// This is intentionally broader than the in-app allowlist: any absolute
+/// `http://` or `https://` URL with a host opens externally (including links
+/// back to `https://lab.sonagi.space/`). Non-web schemes (`javascript:`,
+/// `file:`, `data:`, `mailto:`, ...) and the local Tauri asset origin are
+/// rejected.
+pub fn should_open_new_window_external(raw: &str) -> bool {
+    let Ok(url) = Url::parse(raw) else {
+        return false;
+    };
+    let web_scheme = matches!(url.scheme(), "http" | "https");
+    let remote_host = url
+        .host_str()
+        .is_some_and(|host| !host.is_empty() && host != "tauri.localhost");
+    web_scheme && remote_host
+}
+
 fn is_lab_url(url: &Url) -> bool {
     url.scheme() == "https"
         && url.host_str() == Some(LAB_HOST)
@@ -265,6 +329,12 @@ fn is_local_fallback_url(url: &Url) -> bool {
 pub fn startup_command(exe_path: &Path) -> String {
     let exe = exe_path.to_string_lossy().replace('"', "");
     format!("\"{exe}\"")
+}
+
+/// Encode a Rust string as UTF-16 with a trailing NUL (`0u16`) for Win32
+/// `REG_SZ` APIs. `cbData` for `RegSetValueExW` must include this terminator.
+pub fn to_wide_null(value: &str) -> Vec<u16> {
+    value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 #[cfg(test)]
@@ -593,6 +663,232 @@ mod tests {
         assert_eq!(
             startup_command(Path::new("C:/Tools/sonagi.exe")),
             r#""C:/Tools/sonagi.exe""#
+        );
+    }
+
+    #[test]
+    fn wide_encoding_is_nul_terminated_and_counted_in_byte_length() {
+        for text in [
+            "",
+            "abc",
+            r"C:\Users\owner\AppData\Local\Sonagi Desktop Widget\sonagi-desktop-widget.exe",
+            "소나기 데스크톱 위젯",
+        ] {
+            let chars = text.chars().count();
+            let wide = to_wide_null(text);
+
+            assert_eq!(wide.last(), Some(&0), "buffer must end with NUL");
+            assert_eq!(wide.len(), chars + 1, "UTF-16 code units plus NUL");
+            assert_eq!(
+                wide.len() * 2,
+                (chars + 1) * 2,
+                "REG_SZ cbData must include the trailing NUL"
+            );
+            assert_eq!(
+                String::from_utf16(&wide[..wide.len() - 1]).expect("valid UTF-16"),
+                text
+            );
+        }
+
+        // The exact command written to HKCU\...\Run by set_autostart().
+        let command = startup_command(Path::new(r"C:\Program Files\Sonagi\widget.exe"));
+        let wide = to_wide_null(&command);
+        assert_eq!(wide.last(), Some(&0));
+        assert_eq!(wide.len() * 2, (command.chars().count() + 1) * 2);
+    }
+
+    #[test]
+    fn new_window_external_decision_allows_web_urls_and_rejects_other_schemes() {
+        // target="_blank" links must open in the system browser, even for Lab itself.
+        for allowed in [
+            LAB_HOME_URL,
+            LAB_WIDGET_URL,
+            "https://fava.lab.sonagi.space/",
+            "https://wiki.lab.sonagi.space/page",
+            "http://example.com/path?q=1",
+            "https://sub.example.org:8443/",
+        ] {
+            assert!(
+                should_open_new_window_external(allowed),
+                "{allowed} should open externally"
+            );
+        }
+
+        for rejected in [
+            "",
+            "not a url",
+            "javascript:alert(1)",
+            "JavaScript:alert(1)",
+            "file:///C:/Windows/win.ini",
+            "data:text/html,<h1>x</h1>",
+            "mailto:owner@example.com",
+            "ftp://example.com/file",
+            "tauri://localhost/fallback.html",
+            "http://tauri.localhost/fallback.html",
+            "https://tauri.localhost/fallback.html",
+            "about:blank",
+        ] {
+            assert!(
+                !should_open_new_window_external(rejected),
+                "{rejected} must not open externally"
+            );
+        }
+    }
+
+    #[test]
+    fn dpi_scale_conversions_are_consistent_for_non_unity_scales() {
+        for (scale, physical_width, physical_height, physical_x, physical_y) in [
+            (1.25_f64, 2400_u32, 1300_u32, 0_i32, 0_i32),
+            (1.5, 2880, 1560, 0, 0),
+            (2.0, 3840, 2080, 0, 0),
+        ] {
+            let physical = WorkArea {
+                x: physical_x,
+                y: physical_y,
+                width: physical_width,
+                height: physical_height,
+            };
+            let logical = physical_work_area_to_logical(physical, scale);
+            assert_eq!(
+                logical,
+                WorkArea {
+                    x: 0,
+                    y: 0,
+                    width: 1920,
+                    height: 1040,
+                },
+                "scale {scale} work area"
+            );
+
+            let bounds = default_bounds(logical);
+            assert_eq!(bounds.width, WINDOW_DEFAULT_WIDTH);
+            assert_eq!(bounds.height, WINDOW_DEFAULT_HEIGHT);
+            assert_eq!(bounds.x, 1920 - 400 - 24);
+            assert_eq!(bounds.y, 24);
+
+            // Logical state maps cleanly back to physical Tauri pixels.
+            assert_eq!(
+                logical_to_physical_u32(bounds.width, scale),
+                (WINDOW_DEFAULT_WIDTH as f64 * scale).round() as u32
+            );
+            assert_eq!(
+                logical_to_physical_u32(bounds.height, scale),
+                (WINDOW_DEFAULT_HEIGHT as f64 * scale).round() as u32
+            );
+            assert_eq!(
+                physical_to_logical_u32(logical_to_physical_u32(400, scale), scale),
+                400
+            );
+            assert_eq!(
+                physical_to_logical_i32(logical_to_physical_i32(bounds.x, scale), scale),
+                bounds.x
+            );
+        }
+
+        assert_eq!(physical_to_logical_u32(500, 1.25), 400);
+        assert_eq!(physical_to_logical_u32(600, 1.5), 400);
+        assert_eq!(physical_to_logical_u32(800, 2.0), 400);
+        assert_eq!(physical_to_logical_i32(1390, 1.25), 1112);
+        assert_eq!(physical_to_logical_i32(2244, 1.5), 1496);
+        assert_eq!(physical_to_logical_i32(2992, 2.0), 1496);
+        assert_eq!(logical_to_physical_u32(400, 1.25), 500);
+        assert_eq!(logical_to_physical_u32(400, 1.5), 600);
+        assert_eq!(logical_to_physical_u32(400, 2.0), 800);
+        // Invalid scales fall back to 1.0 instead of producing NaN/zero.
+        assert_eq!(physical_to_logical_u32(400, 0.0), 400);
+        assert_eq!(physical_to_logical_u32(400, f64::NAN), 400);
+    }
+
+    #[test]
+    fn dpi_scaled_work_area_clamps_logical_bounds_on_all_scales() {
+        for scale in [1.25_f64, 1.5, 2.0] {
+            // Physical secondary-left work area corresponding to 1920x1040 logical.
+            let physical = WorkArea {
+                x: (-1920.0 * scale).round() as i32,
+                y: 0,
+                width: (1920.0 * scale).round() as u32,
+                height: (1040.0 * scale).round() as u32,
+            };
+            let work = physical_work_area_to_logical(physical, scale);
+            assert_eq!(
+                work,
+                WorkArea {
+                    x: -1920,
+                    y: 0,
+                    width: 1920,
+                    height: 1040,
+                }
+            );
+
+            // Oversized/off-screen persisted logical bounds are clamped onto
+            // this work area (and never mixed with physical pixels).
+            let clamped = clamp_bounds(
+                WindowBounds {
+                    x: 9000,
+                    y: -500,
+                    width: 5000,
+                    height: 2000,
+                },
+                work,
+            );
+            assert_eq!(
+                clamped,
+                WindowBounds {
+                    x: -1920,
+                    y: 0,
+                    width: 1920,
+                    height: 1040,
+                }
+            );
+
+            let initial = initial_bounds(
+                &WidgetState {
+                    x: Some(9000),
+                    y: Some(-500),
+                    ..WidgetState::default()
+                },
+                work,
+            );
+            assert_eq!(
+                initial,
+                WindowBounds {
+                    x: -1920 + 1920 - 400,
+                    y: 0,
+                    width: 400,
+                    height: 760,
+                }
+            );
+        }
+
+        // A 200%-scaled 640x840 physical work area is only 320x420 logical,
+        // smaller than the logical minimums, so bounds shrink to the monitor.
+        let small = physical_work_area_to_logical(
+            WorkArea {
+                x: 0,
+                y: 0,
+                width: 640,
+                height: 840,
+            },
+            2.0,
+        );
+        assert_eq!(
+            small,
+            WorkArea {
+                x: 0,
+                y: 0,
+                width: 320,
+                height: 420,
+            }
+        );
+        let bounds = default_bounds(small);
+        assert_eq!(
+            bounds,
+            WindowBounds {
+                x: 0,
+                y: 0,
+                width: 320,
+                height: 420,
+            }
         );
     }
 }

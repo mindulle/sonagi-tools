@@ -8,7 +8,6 @@
 
 use crate::core;
 use std::collections::HashMap;
-use std::iter::once;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -35,10 +34,6 @@ static PREVIOUS_PROCS: OnceLock<Mutex<HashMap<usize, WNDPROC>>> = OnceLock::new(
 
 fn previous_procs() -> &'static Mutex<HashMap<usize, WNDPROC>> {
     PREVIOUS_PROCS.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn to_wide(value: &str) -> Vec<u16> {
-    value.encode_utf16().chain(once(0)).collect()
 }
 
 /// Update the atomic flags read by the window subclass procedure.
@@ -174,8 +169,8 @@ unsafe extern "system" fn widget_wndproc(
 /// Add or remove `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 /// Uses only HKCU so no administrator rights are needed.
 pub fn set_autostart(enabled: bool, exe_path: &str) -> Result<(), String> {
-    let subkey = to_wide(core::RUN_KEY);
-    let value_name = to_wide(core::RUN_VALUE_NAME);
+    let subkey = core::to_wide_null(core::RUN_KEY);
+    let value_name = core::to_wide_null(core::RUN_VALUE_NAME);
     let mut key: HKEY = std::ptr::null_mut();
 
     unsafe {
@@ -196,14 +191,15 @@ pub fn set_autostart(enabled: bool, exe_path: &str) -> Result<(), String> {
 
         let result = if enabled {
             let command = core::startup_command(Path::new(exe_path));
-            let wide = to_wide(&command);
+            let wide = core::to_wide_null(&command);
             RegSetValueExW(
                 key,
                 value_name.as_ptr(),
                 0,
                 REG_SZ,
                 wide.as_ptr().cast::<u8>(),
-                (wide.len().saturating_sub(1) * 2) as u32,
+                // REG_SZ data must include the trailing NUL code unit in cbData.
+                (wide.len() * 2) as u32,
             )
         } else {
             RegDeleteValueW(key, value_name.as_ptr())

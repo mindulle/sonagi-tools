@@ -13,8 +13,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::NewWindowResponse;
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, WebviewUrl, WebviewWindowBuilder,
-    Window, WindowEvent, Wry,
+    AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent, Wry,
 };
 
 const MAIN_WINDOW_LABEL: &str = "main";
@@ -57,7 +56,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let mut data = WidgetState::load_from_path(&state_path);
     let exe_path = std::env::current_exe().unwrap_or_default();
 
-    let work_area = primary_work_area(app.handle());
+    let work_area = primary_logical_work_area(app.handle());
     let bounds = core::initial_bounds(&data, work_area);
     data.x = Some(bounds.x);
     data.y = Some(bounds.y);
@@ -142,6 +141,9 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     let window = WebviewWindowBuilder::new(app, MAIN_WINDOW_LABEL, initial_url)
         .title("SONAGI 위젯")
+        // Tauri accepts logical pixels here; clamp/placement math and state.json
+        // also use logical pixels. Do not mix in physical monitor coordinates.
+        .position(bounds.x as f64, bounds.y as f64)
         .inner_size(bounds.width as f64, bounds.height as f64)
         .min_inner_size(
             core::WINDOW_MIN_WIDTH as f64,
@@ -163,15 +165,14 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             NavigationDecision::Deny => false,
         })
         .on_new_window(|url, _features| {
-            if core::should_open_external(url.as_str()) {
+            // target="_blank" links (including "전체 열기" -> lab.sonagi.space)
+            // must go to the system browser; never spawn a second Tauri window.
+            if core::should_open_new_window_external(url.as_str()) {
                 let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
             }
             NewWindowResponse::Deny
         })
         .build()?;
-
-    window.set_position(PhysicalPosition::new(bounds.x, bounds.y))?;
-    window.set_size(PhysicalSize::new(bounds.width, bounds.height))?;
 
     #[cfg(windows)]
     {
@@ -228,7 +229,10 @@ fn resolve_state_path() -> PathBuf {
     core::state_path(&base)
 }
 
-fn primary_work_area(app: &AppHandle) -> WorkArea {
+/// Primary monitor work area converted from Tauri's physical pixels to logical
+/// pixels using the monitor scale factor. All clamping/placement math and
+/// state.json coordinates use this single logical coordinate space.
+fn primary_logical_work_area(app: &AppHandle) -> WorkArea {
     let monitor = app.primary_monitor().ok().flatten().or_else(|| {
         app.available_monitors()
             .ok()
@@ -238,12 +242,13 @@ fn primary_work_area(app: &AppHandle) -> WorkArea {
     match monitor {
         Some(monitor) => {
             let work_area = monitor.work_area();
-            WorkArea {
+            let physical = WorkArea {
                 x: work_area.position.x,
                 y: work_area.position.y,
                 width: work_area.size.width,
                 height: work_area.size.height,
-            }
+            };
+            core::physical_work_area_to_logical(physical, monitor.scale_factor())
         }
         None => WorkArea {
             x: 0,
@@ -445,17 +450,28 @@ fn sync_bounds(app: &AppHandle) {
     let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
         return;
     };
-    let position = window.outer_position().ok();
-    let size = window.inner_size().ok();
+    // Tauri reports outer_position()/inner_size() in physical pixels; normalize
+    // through the window's current scale factor before persisting logical state.
+    let scale_factor = window.scale_factor().unwrap_or(1.0);
+    let position = window
+        .outer_position()
+        .ok()
+        .map(|position| (position.x, position.y));
+    let size = window
+        .inner_size()
+        .ok()
+        .map(|size| (size.width, size.height));
     if let Ok(mut runtime) = state.inner.lock() {
-        if let Some(position) = position {
-            runtime.data.x = Some(position.x);
-            runtime.data.y = Some(position.y);
+        if let Some((x, y)) = position {
+            runtime.data.x = Some(core::physical_to_logical_i32(x, scale_factor));
+            runtime.data.y = Some(core::physical_to_logical_i32(y, scale_factor));
         }
-        if let Some(size) = size {
-            if size.width > 0 && size.height > 0 {
-                runtime.data.width = size.width;
-                runtime.data.height = size.height;
+        if let Some((width, height)) = size {
+            let logical_width = core::physical_to_logical_u32(width, scale_factor);
+            let logical_height = core::physical_to_logical_u32(height, scale_factor);
+            if logical_width > 0 && logical_height > 0 {
+                runtime.data.width = logical_width;
+                runtime.data.height = logical_height;
             }
         }
         persist_now(&state, &mut runtime);
@@ -477,10 +493,32 @@ fn handle_window_event(window: &Window, event: &WindowEvent) {
             let _ = window.hide();
         }
         WindowEvent::Moved(position) => {
+            let scale_factor = window.scale_factor().unwrap_or(1.0);
+            let logical_x = core::physical_to_logical_i32(position.x, scale_factor);
+            let logical_y = core::physical_to_logical_i32(position.y, scale_factor);
             if let Some(state) = window.app_handle().try_state::<AppState>() {
                 if let Ok(mut runtime) = state.inner.lock() {
-                    runtime.data.x = Some(position.x);
-                    runtime.data.y = Some(position.y);
+                    runtime.data.x = Some(logical_x);
+                    runtime.data.y = Some(logical_y);
+                    maybe_save(&mut runtime, &state.state_path);
+                }
+            }
+        }
+        WindowEvent::ScaleFactorChanged {
+            scale_factor,
+            new_inner_size,
+            ..
+        } => {
+            let logical_width = core::physical_to_logical_u32(new_inner_size.width, *scale_factor);
+            let logical_height =
+                core::physical_to_logical_u32(new_inner_size.height, *scale_factor);
+            if logical_width == 0 || logical_height == 0 {
+                return;
+            }
+            if let Some(state) = window.app_handle().try_state::<AppState>() {
+                if let Ok(mut runtime) = state.inner.lock() {
+                    runtime.data.width = logical_width;
+                    runtime.data.height = logical_height;
                     maybe_save(&mut runtime, &state.state_path);
                 }
             }
@@ -510,10 +548,16 @@ fn handle_window_event(window: &Window, event: &WindowEvent) {
             if size.width == 0 || size.height == 0 {
                 return;
             }
+            let scale_factor = window.scale_factor().unwrap_or(1.0);
+            let logical_width = core::physical_to_logical_u32(size.width, scale_factor);
+            let logical_height = core::physical_to_logical_u32(size.height, scale_factor);
+            if logical_width == 0 || logical_height == 0 {
+                return;
+            }
             if let Some(state) = window.app_handle().try_state::<AppState>() {
                 if let Ok(mut runtime) = state.inner.lock() {
-                    runtime.data.width = size.width;
-                    runtime.data.height = size.height;
+                    runtime.data.width = logical_width;
+                    runtime.data.height = logical_height;
                     maybe_save(&mut runtime, &state.state_path);
                 }
             }
