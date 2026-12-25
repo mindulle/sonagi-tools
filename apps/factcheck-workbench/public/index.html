@@ -1,0 +1,700 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#141821" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <title>Fact-Check Workbench · 0% AI 공식 출처 검증</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Merriweather:wght@700&display=swap"
+    />
+    <link rel="stylesheet" href="/tokens.css" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-title-row">
+            <a
+              class="brand-mark-link"
+              href="https://atelier.sonagi.space/"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Mindulle Studio"
+              aria-label="Mindulle Studio — Atelier"
+            >
+              <svg
+                class="brand-mark-svg"
+                viewBox="0 0 64 64"
+                width="20"
+                height="20"
+                fill="none"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path
+                  d="M 14.4 20.2 A 19.2 19.2 0 0 1 49.6 20.2"
+                  stroke-width="3.6"
+                  stroke-linecap="round"
+                  class="brand-mark-ink"
+                />
+                <path
+                  d="M 22.4 28.2 A 11.2 11.2 0 0 1 41.6 28.2"
+                  stroke-width="2.1"
+                  stroke-linecap="round"
+                  class="brand-mark-echo"
+                />
+                <line
+                  x1="32"
+                  y1="15.4"
+                  x2="32"
+                  y2="47.4"
+                  stroke-width="3.6"
+                  stroke-linecap="round"
+                  class="brand-mark-ink"
+                />
+                <circle cx="32" cy="53" r="4.1" class="brand-mark-seed" />
+              </svg>
+            </a>
+            <h1>Fact-Check Workbench</h1>
+            <span class="brand-badge">0% AI · ZERO LLM</span>
+          </div>
+          <p class="subtitle">공식 Open API · 1차 출처 탭 런처 · 결정론적 평가 루틴</p>
+        </div>
+        <div id="health-strip" class="health-strip" aria-live="polite">
+          <span class="health-pill muted">
+            <span class="health-dot muted" aria-hidden="true"></span>
+            <span>API 상태 확인 중…</span>
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <section
+      id="access-banner"
+      class="access-banner hidden"
+      aria-label="Quota Guard 액세스 키 설정"
+      aria-live="polite"
+    >
+      <div class="access-banner-inner">
+        <span class="access-label">
+          <svg
+            class="access-icon"
+            viewBox="0 0 14 14"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <rect x="2" y="6" width="10" height="6.5" rx="1.5" />
+            <path d="M4.5 6V4.25a2.5 2.5 0 0 1 5 0V6" />
+          </svg>
+          Quota Guard 활성됨 — <code>X-Workbench-Key</code> 필요
+        </span>
+        <div class="access-controls">
+          <label for="access-key-input" class="sr-only">Workbench Access Key</label>
+          <input
+            id="access-key-input"
+            type="password"
+            autocomplete="off"
+            placeholder="액세스 키 입력 (로컬 브라우저에만 저장)"
+            aria-label="Workbench Access Key"
+          />
+          <button id="access-key-save" type="button" class="btn btn-secondary btn-sm">저장</button>
+          <button id="access-key-clear" type="button" class="btn btn-ghost btn-sm">지우기</button>
+          <button
+            id="access-key-close"
+            type="button"
+            class="btn btn-ghost btn-sm"
+            aria-label="액세스 키 입력창 접기"
+          >
+            접기
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <main class="layout">
+      <div class="primary-column">
+        <!-- Unified Query Bar & Category Presets -->
+        <section class="panel search-panel" aria-label="통합 검색 및 프리셋">
+          <form id="search-form" class="search-form">
+            <label for="query-input" class="sr-only">검증할 검색어</label>
+            <input
+              id="query-input"
+              type="search"
+              placeholder="예: 경복궁, 개인정보 보호법, 갈무리"
+              aria-label="검증할 검색어"
+              autocomplete="off"
+              autofocus
+            />
+            <button id="search-submit" type="submit" class="btn btn-primary">공식 API 조회</button>
+          </form>
+
+          <div id="preset-tabs" class="preset-tabs" role="tablist" aria-label="카테고리 프리셋">
+            <button
+              type="button"
+              role="tab"
+              class="preset-tab active"
+              data-preset="all"
+              aria-selected="true"
+            >
+              전체
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="preset-tab"
+              data-preset="place"
+              aria-selected="false"
+            >
+              장소·교통
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="preset-tab"
+              data-preset="law"
+              aria-selected="false"
+            >
+              법령·공공
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="preset-tab"
+              data-preset="korean"
+              aria-selected="false"
+            >
+              한국사·국어
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="preset-tab"
+              data-preset="tech"
+              aria-selected="false"
+            >
+              IT·글로벌
+            </button>
+          </div>
+        </section>
+
+        <!-- Level 1: 1-Click Official Tab Launcher -->
+        <section class="panel launcher-panel" aria-label="1-Click 공식 사이트 탭 런처">
+          <div class="panel-header">
+            <div>
+              <h2>Level 1 · 1-Click 공식 사이트 런처</h2>
+              <p class="panel-desc">
+                API 키 없이 즉시 동작 · Google은 <code>&amp;udm=14</code>로 AI Overview 비활성화
+              </p>
+            </div>
+            <div class="launcher-actions">
+              <button id="open-selected-tabs" type="button" class="btn btn-secondary btn-sm">
+                선택 탭 일괄 열기
+              </button>
+            </div>
+          </div>
+          <p id="popup-hint" class="inline-hint hidden" role="status"></p>
+          <div id="launcher-grid" class="launcher-grid"></div>
+        </section>
+
+        <!-- Level 2: Live Primary-Source Results -->
+        <section class="panel results-panel" aria-label="Level 2 공식 Open API 결과">
+          <div class="panel-header">
+            <div>
+              <h2>Level 2 · 공식 Open API 1차 출처 결과</h2>
+              <p class="panel-desc">
+                Wikipedia는 키 없이 즉시 LIVE · 공식 API 및 자체 SearXNG 메타검색 실시간 연동
+              </p>
+            </div>
+            <span id="results-meta" class="meta-text">대기 중</span>
+          </div>
+
+          <div id="results-notice" class="notice-box hidden" role="status"></div>
+          <div id="results-container" class="results-grid">
+            <div class="empty-state">
+              샘플 검증 프리셋을 불러오는 중입니다. 검색어를 입력해 <strong>공식 API 조회</strong>를
+              바로 실행할 수도 있습니다.
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- AI-Free Exam Routine & Rationale Side Panel -->
+      <aside class="side-column" aria-label="AI-Free 평가 루틴 및 Rationale 작성 도구">
+        <nav class="side-tabs-bar" role="tablist" aria-label="작성 및 검증 도구 탭">
+          <button
+            type="button"
+            role="tab"
+            class="side-tab active"
+            data-side-tab="routine"
+            aria-selected="true"
+            aria-controls="side-panel-routine"
+          >
+            체크리스트 · 카운터
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="side-tab"
+            data-side-tab="linter"
+            aria-selected="false"
+            aria-controls="side-panel-linter"
+          >
+            영문법 · 스타일 린터
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="side-tab"
+            data-side-tab="mistakes"
+            aria-selected="false"
+            aria-controls="side-panel-mistakes"
+          >
+            자주 하는 실수
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="side-tab"
+            data-side-tab="templates"
+            aria-selected="false"
+            aria-controls="side-panel-templates"
+          >
+            문장 형식 은행
+          </button>
+        </nav>
+
+        <!-- Tab 1: Constraint Checklist & Deterministic Format Counter -->
+        <div id="side-panel-routine" class="side-tab-pane" role="tabpanel">
+          <!-- 1. Prompt Constraint Checklist -->
+          <section class="panel side-panel">
+            <div class="panel-header compact">
+              <h2>1. 제약조건 체크리스트 (A vs B)</h2>
+              <div class="side-actions">
+                <button id="add-constraint-btn" type="button" class="btn btn-ghost btn-xs">
+                  + 추가
+                </button>
+                <button id="reset-constraints-btn" type="button" class="btn btn-ghost btn-xs">
+                  초기화
+                </button>
+              </div>
+            </div>
+            <p class="panel-desc">
+              최대 6개 제약 · 클릭하여 <code>미확인 → 지킴 → 위반</code> 순환
+            </p>
+            <div id="constraint-summary" class="constraint-summary"></div>
+            <div id="constraint-list" class="constraint-list"></div>
+          </section>
+
+          <!-- 2. Deterministic Format Counter -->
+          <section class="panel side-panel">
+            <div class="panel-header compact">
+              <h2>2. 결정론적 형식 카운터</h2>
+              <button id="clear-counter-btn" type="button" class="btn btn-ghost btn-xs">
+                지우기
+              </button>
+            </div>
+            <textarea
+              id="counter-input"
+              rows="6"
+              placeholder="응답 초안을 붙여넣으면 글자수·단어·문장·불릿·문단을 즉시 계산합니다. (100% 로컬 JS)"
+              aria-label="형식 카운터 입력창"
+            ></textarea>
+            <dl class="metrics-grid">
+              <div class="metric-box">
+                <dt>글자 (공백 포함)</dt>
+                <dd id="m-chars-with">0</dd>
+              </div>
+              <div class="metric-box">
+                <dt>글자 (공백 제외)</dt>
+                <dd id="m-chars-without">0</dd>
+              </div>
+              <div class="metric-box">
+                <dt>단어</dt>
+                <dd id="m-words">0</dd>
+              </div>
+              <div class="metric-box">
+                <dt>문장</dt>
+                <dd id="m-sentences">0</dd>
+              </div>
+              <div class="metric-box">
+                <dt>불릿 항목</dt>
+                <dd id="m-bullets">0</dd>
+              </div>
+              <div class="metric-box">
+                <dt>문단</dt>
+                <dd id="m-paragraphs">0</dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+
+        <!-- Tab 2: Deterministic English Rationale Linter -->
+        <div id="side-panel-linter" class="side-tab-pane hidden" role="tabpanel">
+          <section class="panel side-panel">
+            <div class="panel-header compact">
+              <div class="side-title-group">
+                <h2>영문법 · 스타일 린터</h2>
+                <span class="view-only-badge">0% AI · 수동 수정</span>
+              </div>
+              <button id="clear-linter-btn" type="button" class="btn btn-ghost btn-xs">
+                지우기
+              </button>
+            </div>
+            <p class="panel-desc">
+              100% 로컬 규칙 엔진 · 자동 수정 없이 오류 위치와 한국어 힌트만 표시합니다.
+            </p>
+
+            <textarea
+              id="linter-input"
+              rows="7"
+              placeholder="직접 작성한 영문 Rationale 초안을 입력하세요. 문법·띄어쓰기·DA 스타일 경고와 4단 공식 커버리지를 실시간 점검합니다."
+              aria-label="영문 Rationale 린터 입력창"
+            ></textarea>
+
+            <div class="coverage-section" aria-label="4단 공식 커버리지">
+              <span class="coverage-label">4단 공식 커버리지</span>
+              <div id="linter-coverage" class="coverage-pills">
+                <span class="coverage-pill" data-step="conclusion">① 결론</span>
+                <span class="coverage-pill" data-step="instructions">② 지시·형식</span>
+                <span class="coverage-pill" data-step="accuracy">③ 사실·출처</span>
+                <span class="coverage-pill" data-step="naturalness">④ 어조·자연스러움</span>
+              </div>
+            </div>
+
+            <div id="linter-summary" class="linter-summary">문장 0 · 오류 0 · 스타일 경고 0</div>
+
+            <div id="linter-issues" class="linter-issues" aria-live="polite">
+              <div class="linter-empty">
+                영문 Rationale 초안을 입력하면 문법·표기·DA 스타일 점검 결과가 여기에 표시됩니다.
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Tab 3: Common Korean-to-English Rationale Mistakes TOP 10 (View-only) -->
+        <div id="side-panel-mistakes" class="side-tab-pane hidden" role="tabpanel">
+          <section class="panel side-panel">
+            <div class="panel-header compact">
+              <h2>자주 하는 영문장 실수 TOP 10</h2>
+              <span class="view-only-badge">View-only</span>
+            </div>
+            <p class="view-only-notice">실전에서는 눈으로 참고해 본인 문장으로 직접 작성하세요.</p>
+            <div id="mistakes-list" class="mistakes-list"></div>
+          </section>
+        </div>
+
+        <!-- Tab 4: Reusable Sentence Templates Bank (View-only) -->
+        <div id="side-panel-templates" class="side-tab-pane hidden" role="tabpanel">
+          <section class="panel side-panel rationale-card">
+            <div class="panel-header compact">
+              <h2>자주 쓰기 좋은 문장 형식</h2>
+              <span class="view-only-badge">View-only</span>
+            </div>
+            <p class="view-only-notice">실전에서는 눈으로 참고해 본인 문장으로 직접 작성하세요.</p>
+
+            <div class="voca-mode-switch" role="tablist" aria-label="문장 형식 은행 보기 방식">
+              <button
+                type="button"
+                role="tab"
+                class="voca-mode-btn active"
+                id="voca-mode-btn-templates"
+                data-voca-view="templates"
+                aria-selected="true"
+                aria-controls="voca-view-templates"
+              >
+                문장 틀
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="voca-mode-btn"
+                id="voca-mode-btn-cheatsheet"
+                data-voca-view="cheatsheet"
+                aria-selected="false"
+                aria-controls="voca-view-cheatsheet"
+              >
+                단어 · 표현 치트시트
+              </button>
+            </div>
+
+            <div
+              id="voca-view-templates"
+              class="voca-view"
+              role="tabpanel"
+              aria-labelledby="voca-mode-btn-templates"
+            >
+              <div class="formula-box">
+                <strong>4-Step Formula:</strong>
+                <span>Conclusion → Instruction check → Accuracy → Naturalness</span>
+              </div>
+
+              <div
+                id="template-filters"
+                class="template-filters"
+                role="group"
+                aria-label="4단 공식 필터"
+              >
+                <button type="button" class="filter-pill active" data-step-filter="all">
+                  전체
+                </button>
+                <button type="button" class="filter-pill" data-step-filter="conclusion">
+                  ① 결론
+                </button>
+                <button type="button" class="filter-pill" data-step-filter="instructions">
+                  ② 지시·형식·부정
+                </button>
+                <button type="button" class="filter-pill" data-step-filter="accuracy">
+                  ③ 사실·환각·확인불가
+                </button>
+                <button type="button" class="filter-pill" data-step-filter="naturalness">
+                  ④ 어조·직역투·양쪽 결함
+                </button>
+              </div>
+
+              <div id="templates-list" class="templates-list"></div>
+            </div>
+
+            <div
+              id="voca-view-cheatsheet"
+              class="voca-view hidden"
+              role="tabpanel"
+              aria-labelledby="voca-mode-btn-cheatsheet"
+            >
+              <div class="voca-cheatsheet">
+                <section class="voca-cheatsheet-block">
+                  <h3>평가 강도 · 심각도 · 대조 연결어</h3>
+                  <table class="reference-table">
+                    <thead>
+                      <tr>
+                        <th>표현</th>
+                        <th>사용 기준</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>much better / clearly stronger</td>
+                        <td>
+                          한쪽은 모든 지시를 지키고, 다른 쪽은 중대한 사실 오류가 있거나 복수 지시를
+                          위반한 경우
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>slightly better / marginally stronger</td>
+                        <td>
+                          양쪽 모두 뚜렷한 결함이 있는 맞교환(trade-off), 또는 둘 다 유효하고
+                          표현·어조만 미세하게 다를 때 (해당 시 "though both responses have serious
+                          flaws" 병기)
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>equally flawed / unusable as-is</td>
+                        <td>양쪽 모두 핵심 규칙·사실을 위반해 그대로는 사용할 수 없을 때</td>
+                      </tr>
+                      <tr>
+                        <td>major · critical vs minor · isolated</td>
+                        <td>
+                          major·critical = 사실 오류·금지어·핵심 목표 훼손 / minor·isolated = 작은
+                          어조 실수·쉽게 고칠 표현 문제
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>"반면에"</td>
+                        <td>In contrast, / On the other hand, / Whereas [A]..., [B]...</td>
+                      </tr>
+                      <tr>
+                        <td>Otherwise 주의</td>
+                        <td>
+                          "Otherwise," = "그렇지 않으면" — Response A·B 비교·대조에는 쓰지 않습니다.
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </section>
+
+                <section class="voca-cheatsheet-block">
+                  <h3>"잘못" 명사 &amp; 오류 키워드 통합 표</h3>
+                  <table class="reference-table">
+                    <thead>
+                      <tr>
+                        <th>영문 표현</th>
+                        <th>한국어 라벨 · 예시</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>flaw</td>
+                        <td>
+                          결함·흠집 (양쪽 비교) — both responses have serious flaws / minor flaw
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>factual error / inaccuracy</td>
+                        <td>
+                          사실 오류 — makes a major factual error / contains a factual inaccuracy
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>violation</td>
+                        <td>
+                          지시 위반 (금지어·형식·분량) — a violation of the negative constraint
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>omission</td>
+                        <td>누락 (명사) — an omission of a required detail</td>
+                      </tr>
+                      <tr>
+                        <td>contradiction</td>
+                        <td>출처·앞뒤 모순 — direct contradiction to the official record</td>
+                      </tr>
+                      <tr>
+                        <td>issue / awkwardness</td>
+                        <td>가벼운 문법·어조 문제 — minor phrasing issue</td>
+                      </tr>
+                      <tr>
+                        <td>inconsistent register</td>
+                        <td>말투 불일치 — mixes formal and informal tone</td>
+                      </tr>
+                      <tr>
+                        <td>awkward literal translation</td>
+                        <td>직역체 — unnatural Korean phrasing</td>
+                      </tr>
+                      <tr>
+                        <td>violates the negative constraint</td>
+                        <td>부정 제약 위반 — by including [banned topic]</td>
+                      </tr>
+                      <tr>
+                        <td>unsupported claim</td>
+                        <td>근거 없는 주장 — cannot be verified from official sources</td>
+                      </tr>
+                      <tr>
+                        <td>omits a required detail</td>
+                        <td>누락 (동사구) — explicitly requested in the prompt</td>
+                      </tr>
+                      <tr>
+                        <td>fails to localize units</td>
+                        <td>단위·현지화 미흡 — currency, or date conventions</td>
+                      </tr>
+                      <tr>
+                        <td>does not follow the requested format</td>
+                        <td>형식 위반 — length, or list structure</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </section>
+              </div>
+            </div>
+          </section>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="studio-footer" aria-label="Mindulle Studio 패밀리 내비게이션">
+      <div class="studio-footer-inner">
+        <a
+          class="studio-footer-brand"
+          href="https://atelier.sonagi.space/"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Mindulle Studio"
+        >
+          <svg
+            class="studio-footer-mark"
+            viewBox="0 0 64 64"
+            width="14"
+            height="14"
+            fill="none"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              d="M 14.4 20.2 A 19.2 19.2 0 0 1 49.6 20.2"
+              stroke-width="4.2"
+              stroke-linecap="round"
+              class="brand-mark-ink"
+            />
+            <line
+              x1="32"
+              y1="15.4"
+              x2="32"
+              y2="47.4"
+              stroke-width="4.2"
+              stroke-linecap="round"
+              class="brand-mark-ink"
+            />
+            <circle cx="32" cy="53" r="4.6" class="brand-mark-seed" />
+          </svg>
+          <span>MINDULLE STUDIO</span>
+        </a>
+        <nav class="studio-footer-nav" aria-label="Mindulle Studio 패밀리 링크">
+          <a
+            class="studio-footer-link"
+            href="https://atelier.sonagi.space/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Atelier
+          </a>
+          <span class="studio-footer-sep" aria-hidden="true">·</span>
+          <a
+            class="studio-footer-link"
+            href="https://design.sonagi.space/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Design System
+          </a>
+          <span class="studio-footer-sep" aria-hidden="true">·</span>
+          <a
+            class="studio-footer-link"
+            href="https://blog.sonagi.space/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Garden
+          </a>
+          <span class="studio-footer-sep" aria-hidden="true">·</span>
+          <a
+            class="studio-footer-link"
+            href="https://github.com/mindulle"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+        </nav>
+      </div>
+    </footer>
+
+    <script type="module" src="/app.js"></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
+      }
+    </script>
+  </body>
+</html>

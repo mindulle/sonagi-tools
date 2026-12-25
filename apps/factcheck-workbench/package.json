@@ -1,0 +1,14 @@
+{
+  "name": "@sonagi-tools/factcheck-workbench",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-free (0% LLM) Level 1 + Level 2 Official API Fact-Check Workbench on Cloudflare Workers",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. apps/factcheck-workbench/src"
+  }
+}
