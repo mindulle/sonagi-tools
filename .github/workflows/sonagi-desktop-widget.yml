@@ -1,0 +1,56 @@
+name: Sonagi Desktop Widget (Windows)
+
+on:
+  push:
+    paths:
+      - 'apps/sonagi-desktop-widget/**'
+      - '.github/workflows/sonagi-desktop-widget.yml'
+  pull_request:
+    paths:
+      - 'apps/sonagi-desktop-widget/**'
+      - '.github/workflows/sonagi-desktop-widget.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-widget:
+    name: Test, clippy and build Windows widget
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/sonagi-desktop-widget/src-tauri
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/sonagi-desktop-widget/src-tauri -> target
+
+      - name: Run unit tests
+        run: cargo test
+
+      - name: Run clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Build Windows portable .exe and NSIS installer
+        working-directory: apps/sonagi-desktop-widget
+        run: npx --yes @tauri-apps/cli@^2 build --bundles nsis
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sonagi-desktop-widget-windows
+          path: |
+            apps/sonagi-desktop-widget/src-tauri/target/release/sonagi-desktop-widget.exe
+            apps/sonagi-desktop-widget/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
