@@ -3,6 +3,7 @@
 #[cfg(windows)]
 mod windows;
 
+use serde::Serialize;
 use sonagi_desktop_widget::core::{self, NavigationDecision, WidgetState, WorkArea};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
@@ -13,7 +14,8 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::NewWindowResponse;
 use tauri::{
-    AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent, Wry,
+    AppHandle, LogicalPosition, LogicalSize, Manager, RunEvent, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, Window, WindowEvent, Wry,
 };
 
 const MAIN_WINDOW_LABEL: &str = "main";
@@ -24,19 +26,40 @@ struct AppState {
     inner: Mutex<RuntimeState>,
     state_path: PathBuf,
     exe_path: PathBuf,
+    is_packaged_msix: bool,
 }
 
 struct RuntimeState {
     data: WidgetState,
     always_on_top_item: CheckMenuItem<Wry>,
     lock_item: CheckMenuItem<Wry>,
-    autostart_item: CheckMenuItem<Wry>,
+    open_in_browser_item: MenuItem<Wry>,
+    autostart_item: Option<CheckMenuItem<Wry>>,
     last_save: Instant,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct WidgetConfig {
+    custom_url: Option<String>,
+    is_packaged_msix: bool,
+    version: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct ConnectOutcome {
+    url: String,
+    reachable: bool,
 }
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            get_widget_config,
+            set_dashboard_url,
+            open_local_mode,
+            retry_dashboard_url,
+        ])
         .setup(|app| {
             setup_app(app)?;
             Ok(())
@@ -51,10 +74,135 @@ fn main() {
         });
 }
 
+fn is_packaged_msix() -> bool {
+    #[cfg(windows)]
+    {
+        windows::is_packaged_msix()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+fn require_trusted_local_origin(window: &WebviewWindow) -> Result<(), String> {
+    let current = window
+        .url()
+        .map_err(|err| format!("failed to inspect webview origin: {err}"))?;
+    if !core::is_trusted_local_origin(current.as_str()) {
+        return Err("이 명령은 내장 로컬 위젯 화면에서만 사용할 수 있습니다.".to_string());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn get_widget_config(app: AppHandle, window: WebviewWindow) -> Result<WidgetConfig, String> {
+    require_trusted_local_origin(&window)?;
+    let state = app
+        .try_state::<AppState>()
+        .ok_or_else(|| "앱 상태를 찾을 수 없습니다.".to_string())?;
+    let custom_url = state
+        .inner
+        .lock()
+        .map_err(|_| "앱 상태 잠금에 실패했습니다.".to_string())?
+        .data
+        .custom_url
+        .clone();
+    Ok(WidgetConfig {
+        custom_url,
+        is_packaged_msix: state.is_packaged_msix,
+        version: env!("CARGO_PKG_VERSION").to_string(),
+    })
+}
+
+#[tauri::command]
+async fn set_dashboard_url(
+    app: AppHandle,
+    window: WebviewWindow,
+    url: String,
+) -> Result<ConnectOutcome, String> {
+    require_trusted_local_origin(&window)?;
+    let normalized = core::validate_dashboard_url(&url).map_err(str::to_string)?;
+
+    if let Some(state) = app.try_state::<AppState>() {
+        let mut runtime = state
+            .inner
+            .lock()
+            .map_err(|_| "앱 상태 잠금에 실패했습니다.".to_string())?;
+        runtime.data.custom_url = Some(normalized.clone());
+        let _ = runtime.open_in_browser_item.set_enabled(true);
+        persist_now(&state, &mut runtime);
+    }
+
+    let probe_url = normalized.clone();
+    let reachable = tauri::async_runtime::spawn_blocking(move || url_is_reachable(&probe_url))
+        .await
+        .map_err(|err| format!("연결 확인 중 오류가 발생했습니다: {err}"))?;
+
+    let target = core::startup_target_url(Some(&normalized), reachable);
+    navigate_on_main(&app, target);
+
+    Ok(ConnectOutcome {
+        url: normalized,
+        reachable,
+    })
+}
+
+#[tauri::command]
+fn open_local_mode(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+    require_trusted_local_origin(&window)?;
+    navigate_on_main(&app, core::local_index_url().to_string());
+    Ok(())
+}
+
+#[tauri::command]
+async fn retry_dashboard_url(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<ConnectOutcome, String> {
+    require_trusted_local_origin(&window)?;
+    let saved_url = app
+        .try_state::<AppState>()
+        .and_then(|state| {
+            state
+                .inner
+                .lock()
+                .ok()
+                .and_then(|runtime| runtime.data.custom_url.clone())
+        })
+        .and_then(|raw| core::validate_dashboard_url(&raw).ok());
+
+    let Some(normalized) = saved_url else {
+        navigate_on_main(&app, core::local_index_url().to_string());
+        return Err("저장된 대시보드 URL이 없습니다.".to_string());
+    };
+
+    let probe_url = normalized.clone();
+    let reachable = tauri::async_runtime::spawn_blocking(move || url_is_reachable(&probe_url))
+        .await
+        .map_err(|err| format!("연결 확인 중 오류가 발생했습니다: {err}"))?;
+
+    if reachable {
+        navigate_on_main(&app, normalized.clone());
+    }
+
+    Ok(ConnectOutcome {
+        url: normalized,
+        reachable,
+    })
+}
+
 fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let state_path = resolve_state_path();
     let mut data = WidgetState::load_from_path(&state_path);
     let exe_path = std::env::current_exe().unwrap_or_default();
+    let packaged = is_packaged_msix();
+
+    // Sanitize any persisted custom URL before constructing UI or menu state.
+    data.custom_url = data
+        .custom_url
+        .as_deref()
+        .and_then(|raw| core::validate_dashboard_url(raw).ok());
 
     let work_area = primary_logical_work_area(app.handle());
     let bounds = core::initial_bounds(&data, work_area);
@@ -63,10 +211,14 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     data.width = bounds.width;
     data.height = bounds.height;
 
-    // Keep HKCU Run entry aligned with persisted state.
+    // Keep HKCU Run entry aligned with persisted state ONLY when unpackaged.
+    // MSIX packages declare <desktop:StartupTask> in AppxManifest.xml instead.
     #[cfg(windows)]
-    if let Err(err) = windows::set_autostart(data.autostart, exe_path.to_string_lossy().as_ref()) {
-        eprintln!("autostart sync failed: {err}");
+    if core::should_use_registry_autostart(packaged) {
+        if let Err(err) = windows::set_autostart(data.autostart, exe_path.to_string_lossy().as_ref())
+        {
+            eprintln!("autostart sync failed: {err}");
+        }
     }
 
     let show_hide_item = MenuItem::with_id(
@@ -93,54 +245,106 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         None::<&str>,
     )?;
     let refresh_item = MenuItem::with_id(app, "refresh", "새로고침", true, None::<&str>)?;
-    let open_lab_item =
-        MenuItem::with_id(app, "open-lab", "브라우저에서 Lab 열기", true, None::<&str>)?;
-    let autostart_item = CheckMenuItem::with_id(
+    let reset_position_item =
+        MenuItem::with_id(app, "reset-position", "창 위치 초기화", true, None::<&str>)?;
+    let open_local_mode_item = MenuItem::with_id(
         app,
-        "toggle-autostart",
-        "Windows 시작 시 자동 실행",
+        "open-local-mode",
+        "대시보드 URL 설정 / 로컬 모드",
         true,
-        data.autostart,
+        None::<&str>,
+    )?;
+    let open_in_browser_item = MenuItem::with_id(
+        app,
+        "open-in-browser",
+        "브라우저에서 열기",
+        data.custom_url.is_some(),
         None::<&str>,
     )?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit_item = MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?;
 
-    let menu = Menu::with_items(
-        app,
-        &[
-            &show_hide_item,
-            &always_on_top_item,
-            &lock_item,
-            &refresh_item,
-            &open_lab_item,
-            &autostart_item,
-            &separator,
-            &quit_item,
-        ],
-    )?;
+    let (menu, autostart_item) = if packaged {
+        let startup_settings_item = MenuItem::with_id(
+            app,
+            "open-startup-settings",
+            "Windows 시작 시 자동 실행 (설정 열기)",
+            true,
+            None::<&str>,
+        )?;
+        let menu = Menu::with_items(
+            app,
+            &[
+                &show_hide_item,
+                &always_on_top_item,
+                &lock_item,
+                &refresh_item,
+                &reset_position_item,
+                &open_local_mode_item,
+                &open_in_browser_item,
+                &startup_settings_item,
+                &separator,
+                &quit_item,
+            ],
+        )?;
+        (menu, None)
+    } else {
+        let item = CheckMenuItem::with_id(
+            app,
+            "toggle-autostart",
+            "Windows 시작 시 자동 실행",
+            true,
+            data.autostart,
+            None::<&str>,
+        )?;
+        let menu = Menu::with_items(
+            app,
+            &[
+                &show_hide_item,
+                &always_on_top_item,
+                &lock_item,
+                &refresh_item,
+                &reset_position_item,
+                &open_local_mode_item,
+                &open_in_browser_item,
+                &item,
+                &separator,
+                &quit_item,
+            ],
+        )?;
+        (menu, Some(item))
+    };
 
     app.manage(AppState {
         inner: Mutex::new(RuntimeState {
             data: data.clone(),
             always_on_top_item,
             lock_item,
+            open_in_browser_item,
             autostart_item,
             last_save: Instant::now(),
         }),
         state_path: state_path.clone(),
-        exe_path: exe_path.clone(),
+        exe_path,
+        is_packaged_msix: packaged,
     });
 
-    let online = lab_is_reachable();
-    let initial_url = if online {
-        WebviewUrl::External(core::LAB_WIDGET_URL.parse::<url::Url>()?)
-    } else {
-        WebviewUrl::App(PathBuf::from(core::FALLBACK_FILE))
+    // Default to bundled local widget mode when no custom URL is configured,
+    // making zero outbound network requests on first launch.
+    let initial_url = match data.custom_url.as_deref() {
+        Some(url) => {
+            if url_is_reachable(url) {
+                WebviewUrl::External(url.parse::<url::Url>()?)
+            } else {
+                WebviewUrl::App(PathBuf::from(core::FALLBACK_FILE))
+            }
+        }
+        None => WebviewUrl::App(PathBuf::from(core::INDEX_FILE)),
     };
 
+    let nav_app = app.handle().clone();
     let window = WebviewWindowBuilder::new(app, MAIN_WINDOW_LABEL, initial_url)
-        .title("SONAGI 위젯")
+        .title("Sonagi Desktop Widget")
         // Tauri accepts logical pixels here; clamp/placement math and state.json
         // also use logical pixels. Do not mix in physical monitor coordinates.
         .position(bounds.x as f64, bounds.y as f64)
@@ -156,17 +360,25 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .minimizable(false)
         .always_on_top(data.always_on_top)
         .visible(false)
-        .on_navigation(|url| match core::navigation_decision(url.as_str()) {
-            NavigationDecision::Allow => true,
-            NavigationDecision::OpenExternal => {
-                let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
-                false
+        .on_navigation(move |url| {
+            let custom_url = nav_app.try_state::<AppState>().and_then(|state| {
+                state
+                    .inner
+                    .lock()
+                    .ok()
+                    .and_then(|runtime| runtime.data.custom_url.clone())
+            });
+            match core::navigation_decision_with_custom_url(url.as_str(), custom_url.as_deref()) {
+                NavigationDecision::Allow => true,
+                NavigationDecision::OpenExternal => {
+                    let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+                    false
+                }
+                NavigationDecision::Deny => false,
             }
-            NavigationDecision::Deny => false,
         })
         .on_new_window(|url, _features| {
-            // target="_blank" links (including "전체 열기" -> lab.sonagi.space)
-            // must go to the system browser; never spawn a second Tauri window.
+            // target="_blank" links must go to the system browser; never spawn a second Tauri window.
             if core::should_open_new_window_external(url.as_str()) {
                 let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
             }
@@ -197,7 +409,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let tray_icon = app.default_window_icon().cloned();
     let mut tray_builder = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
-        .tooltip("SONAGI 데스크톱 위젯")
+        .tooltip("Sonagi Desktop Widget")
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| handle_menu_event(app, event.id().as_ref()))
         .on_tray_icon_event(|tray, event| {
@@ -259,11 +471,14 @@ fn primary_logical_work_area(app: &AppHandle) -> WorkArea {
     }
 }
 
-/// Quick TCP probe to `lab.sonagi.space:443`, bounded by a 1.2s wall clock.
-fn lab_is_reachable() -> bool {
+/// Quick TCP probe to a validated HTTPS URL's host:port, bounded by a 1.2s wall clock.
+fn url_is_reachable(raw: &str) -> bool {
+    let Some((host, port)) = core::url_socket_target(raw) else {
+        return false;
+    };
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let reachable = match ("lab.sonagi.space", 443u16).to_socket_addrs() {
+        let reachable = match (host.as_str(), port).to_socket_addrs() {
             Ok(addresses) => addresses
                 .into_iter()
                 .any(|addr| TcpStream::connect_timeout(&addr, Duration::from_millis(800)).is_ok()),
@@ -273,6 +488,17 @@ fn lab_is_reachable() -> bool {
     });
     rx.recv_timeout(Duration::from_millis(1200))
         .unwrap_or(false)
+}
+
+fn navigate_on_main(app: &AppHandle, target: String) {
+    let main_handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(window) = main_handle.get_webview_window(MAIN_WINDOW_LABEL) {
+            if let Ok(url) = target.parse::<url::Url>() {
+                let _ = window.navigate(url);
+            }
+        }
+    });
 }
 
 fn persist_now(state: &AppState, runtime: &mut RuntimeState) {
@@ -291,7 +517,7 @@ fn maybe_save(runtime: &mut RuntimeState, state_path: &Path) {
     }
 }
 
-fn apply_pinning(window: &tauri::WebviewWindow, pinned: bool, always_on_top: bool, locked: bool) {
+fn apply_pinning(window: &WebviewWindow, pinned: bool, always_on_top: bool, locked: bool) {
     #[cfg(windows)]
     windows::set_flags(pinned, always_on_top, locked);
     #[cfg(not(windows))]
@@ -312,12 +538,69 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         "toggle-always-on-top" => toggle_always_on_top(app),
         "toggle-lock" => toggle_lock(app),
         "refresh" => refresh_widget(app),
-        "open-lab" => {
-            let _ = tauri_plugin_opener::open_url(core::LAB_HOME_URL, None::<&str>);
-        }
+        "reset-position" => reset_position(app),
+        "open-local-mode" => navigate_on_main(app, core::local_index_url().to_string()),
+        "open-in-browser" => open_custom_url_in_browser(app),
+        "open-startup-settings" => open_startup_settings(),
         "toggle-autostart" => toggle_autostart(app),
         "quit" => quit_app(app),
         _ => {}
+    }
+}
+
+fn open_custom_url_in_browser(app: &AppHandle) {
+    let url = app.try_state::<AppState>().and_then(|state| {
+        state
+            .inner
+            .lock()
+            .ok()
+            .and_then(|runtime| runtime.data.custom_url.clone())
+    });
+    if let Some(raw) = url {
+        if let Ok(valid) = core::validate_dashboard_url(&raw) {
+            let _ = tauri_plugin_opener::open_url(&valid, None::<&str>);
+        }
+    }
+}
+
+fn open_startup_settings() {
+    #[cfg(windows)]
+    if let Err(err) = windows::open_startup_apps_settings() {
+        eprintln!("failed to open Windows startup settings: {err}");
+    }
+}
+
+fn reset_position(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+        return;
+    };
+    let work_area = primary_logical_work_area(app);
+    let bounds = core::default_bounds(work_area);
+    let _ = window.set_size(LogicalSize::new(bounds.width as f64, bounds.height as f64));
+    let _ = window.set_position(LogicalPosition::new(bounds.x as f64, bounds.y as f64));
+    let _ = window.unminimize();
+    let _ = window.show();
+
+    if let Some(state) = app.try_state::<AppState>() {
+        let data = match state.inner.lock() {
+            Ok(mut runtime) => {
+                runtime.data.x = Some(bounds.x);
+                runtime.data.y = Some(bounds.y);
+                runtime.data.width = bounds.width;
+                runtime.data.height = bounds.height;
+                persist_now(&state, &mut runtime);
+                Some(runtime.data.clone())
+            }
+            Err(_) => None,
+        };
+        if let Some(data) = data {
+            apply_pinning(
+                &window,
+                data.pinned_to_desktop,
+                data.always_on_top,
+                data.locked,
+            );
+        }
     }
 }
 
@@ -403,6 +686,11 @@ fn toggle_autostart(app: &AppHandle) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
+    if !core::should_use_registry_autostart(state.is_packaged_msix) {
+        open_startup_settings();
+        return;
+    }
+
     let next = match state.inner.lock() {
         Ok(runtime) => !runtime.data.autostart,
         Err(_) => return,
@@ -418,28 +706,31 @@ fn toggle_autostart(app: &AppHandle) {
 
     if let Ok(mut runtime) = state.inner.lock() {
         runtime.data.autostart = next;
-        let _ = runtime.autostart_item.set_checked(next);
+        if let Some(ref item) = runtime.autostart_item {
+            let _ = item.set_checked(next);
+        }
         persist_now(&state, &mut runtime);
     };
 }
 
 fn refresh_widget(app: &AppHandle) {
+    let saved_url = app.try_state::<AppState>().and_then(|state| {
+        state
+            .inner
+            .lock()
+            .ok()
+            .and_then(|runtime| runtime.data.custom_url.clone())
+    });
+    let Some(custom_url) = saved_url else {
+        navigate_on_main(app, core::local_index_url().to_string());
+        return;
+    };
+
     let handle = app.clone();
     std::thread::spawn(move || {
-        let online = lab_is_reachable();
-        let main_handle = handle.clone();
-        let _ = handle.run_on_main_thread(move || {
-            if let Some(window) = main_handle.get_webview_window(MAIN_WINDOW_LABEL) {
-                let target = if online {
-                    core::LAB_WIDGET_URL
-                } else {
-                    core::fallback_url()
-                };
-                if let Ok(url) = target.parse::<url::Url>() {
-                    let _ = window.navigate(url);
-                }
-            }
-        });
+        let online = url_is_reachable(&custom_url);
+        let target = core::startup_target_url(Some(&custom_url), online);
+        navigate_on_main(&handle, target);
     });
 }
 

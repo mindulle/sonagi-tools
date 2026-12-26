@@ -40,6 +40,11 @@ jobs:
         working-directory: apps/sonagi-desktop-widget
         run: npx --yes @tauri-apps/cli@^2 build --bundles nsis
 
+      - name: Pack unsigned MSIX for Microsoft Store
+        working-directory: .
+        shell: pwsh
+        run: pwsh -File apps/sonagi-desktop-widget/msix/pack-msix.ps1
+
       - name: Stage release binaries and SHA256SUMS.txt
         working-directory: .
         shell: pwsh
@@ -62,6 +67,18 @@ jobs:
             throw "Expected exactly 1 NSIS installer .exe, found $($nsisFiles.Count): $($nsisFiles.Name -join ', ')"
           }
           Copy-Item -LiteralPath $nsisFiles[0].FullName -Destination (Join-Path $distDir 'sonagi-desktop-widget-x64-setup.exe') -Force
+
+          $msixFiles = @(Get-ChildItem -Path 'apps/sonagi-desktop-widget/msix/out' -Filter '*.msix' -File)
+          if ($msixFiles.Count -ne 1) {
+            throw "Expected exactly 1 MSIX package, found $($msixFiles.Count): $($msixFiles.Name -join ', ')"
+          }
+          Copy-Item -LiteralPath $msixFiles[0].FullName -Destination (Join-Path $distDir $msixFiles[0].Name) -Force
+
+          $storeIconSrc = 'apps/sonagi-desktop-widget/msix/store-listing/app-icon-300x300.png'
+          if (-not (Test-Path $storeIconSrc)) {
+            throw "Store listing icon not found: $storeIconSrc"
+          }
+          Copy-Item -LiteralPath $storeIconSrc -Destination (Join-Path $distDir 'app-icon-300x300.png') -Force
 
           $checksumLines = Get-ChildItem -Path $distDir -File | Sort-Object Name | ForEach-Object {
             $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()

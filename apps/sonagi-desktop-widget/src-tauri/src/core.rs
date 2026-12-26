@@ -12,6 +12,7 @@ use url::Url;
 pub const LAB_HOST: &str = "lab.sonagi.space";
 pub const LAB_HOME_URL: &str = "https://lab.sonagi.space/";
 pub const LAB_WIDGET_URL: &str = "https://lab.sonagi.space/?widget=1";
+pub const INDEX_FILE: &str = "index.html";
 pub const FALLBACK_FILE: &str = "fallback.html";
 
 pub const STATE_DIR_NAME: &str = "SonagiDesktopWidget";
@@ -23,9 +24,26 @@ pub const WINDOW_DEFAULT_WIDTH: u32 = 400;
 pub const WINDOW_DEFAULT_HEIGHT: u32 = 760;
 pub const EDGE_MARGIN: i32 = 24;
 
-/// Registry subkey under `HKEY_CURRENT_USER`.
+/// Registry subkey under `HKEY_CURRENT_USER` (unpackaged builds only).
 pub const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 pub const RUN_VALUE_NAME: &str = "SonagiDesktopWidget";
+
+/// Windows Settings URI for managing MSIX `<desktop:StartupTask>` entries.
+pub const STARTUP_APPS_SETTINGS_URI: &str = "ms-settings:startupapps";
+
+/// Win32 status codes returned by `GetCurrentPackageFullName`.
+pub const WIN32_ERROR_SUCCESS: u32 = 0;
+pub const WIN32_ERROR_INSUFFICIENT_BUFFER: u32 = 122;
+pub const WIN32_APPMODEL_ERROR_NO_PACKAGE: u32 = 15700;
+
+/// Built-in local widget page URL served by the Tauri asset protocol.
+pub fn local_index_url() -> &'static str {
+    if cfg!(windows) {
+        "http://tauri.localhost/index.html"
+    } else {
+        "tauri://localhost/index.html"
+    }
+}
 
 /// Local fallback page URL served by the Tauri asset protocol.
 pub fn fallback_url() -> &'static str {
@@ -49,6 +67,7 @@ pub struct WidgetState {
     pub always_on_top: bool,
     pub locked: bool,
     pub autostart: bool,
+    pub custom_url: Option<String>,
 }
 
 impl Default for WidgetState {
@@ -62,6 +81,7 @@ impl Default for WidgetState {
             always_on_top: false,
             locked: false,
             autostart: false,
+            custom_url: None,
         }
     }
 }
@@ -247,10 +267,73 @@ pub fn initial_bounds(state: &WidgetState, work: WorkArea) -> WindowBounds {
     }
 }
 
+/// Maximum byte length allowed for a custom dashboard URL.
+pub const MAX_DASHBOARD_URL_LEN: usize = 2048;
+
+/// Validate a user-supplied custom web dashboard URL.
+///
+/// Only absolute `https://` URLs up to 2048 bytes with no ASCII control
+/// characters, a non-empty remote host, and no embedded credentials are
+/// accepted. `http://`, `javascript:`, `file:`, `data:`, `tauri.localhost`,
+/// empty strings, and malformed URLs are rejected.
+pub fn validate_dashboard_url(raw: &str) -> Result<String, &'static str> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("URL을 입력하세요.");
+    }
+    if trimmed.len() > MAX_DASHBOARD_URL_LEN {
+        return Err("URL 길이가 너무 깁니다 (최대 2048바이트).");
+    }
+    if trimmed.chars().any(|ch| ch.is_ascii_control()) {
+        return Err("URL에 제어 문자를 포함할 수 없습니다.");
+    }
+    let parsed = Url::parse(trimmed).map_err(|_| "올바른 URL 형식이 아닙니다.")?;
+    if parsed.scheme() != "https" {
+        return Err("https:// 주소만 연결할 수 있습니다.");
+    }
+    let host = parsed
+        .host_str()
+        .filter(|value| !value.is_empty())
+        .ok_or("호스트 이름이 없습니다.")?;
+    if host.eq_ignore_ascii_case("tauri.localhost") {
+        return Err("로컬 내부 주소는 대시보드로 설정할 수 없습니다.");
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("URL에 인증 정보를 포함할 수 없습니다.");
+    }
+    Ok(parsed.to_string())
+}
+
+/// Extract `(host, port)` for a TCP reachability probe of a validated HTTPS URL.
+pub fn url_socket_target(raw: &str) -> Option<(String, u16)> {
+    let normalized = validate_dashboard_url(raw).ok()?;
+    let parsed = Url::parse(&normalized).ok()?;
+    let host = parsed.host_str()?.to_string();
+    let port = parsed.port_or_known_default().unwrap_or(443);
+    Some((host, port))
+}
+
+/// Decide the startup target URL without touching the network when `custom_url` is unset.
+pub fn startup_target_url(custom_url: Option<&str>, reachable: bool) -> String {
+    match custom_url {
+        Some(url) if reachable => url.to_string(),
+        Some(_) => fallback_url().to_string(),
+        None => local_index_url().to_string(),
+    }
+}
+
+/// Return `true` only for the bundled local widget/fallback pages served by Tauri.
+/// Used to gate privileged IPC commands so remote websites can never invoke them.
+pub fn is_trusted_local_origin(raw: &str) -> bool {
+    Url::parse(raw)
+        .ok()
+        .is_some_and(|url| is_local_app_url(&url))
+}
+
 /// What the WebView should do with a navigation target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NavigationDecision {
-    /// Keep inside the widget WebView (lab origin or local fallback).
+    /// Keep inside the widget WebView (built-in local page, Lab, or configured custom URL origin).
     Allow,
     /// Hand off to the system default browser.
     OpenExternal,
@@ -258,15 +341,29 @@ pub enum NavigationDecision {
     Deny,
 }
 
-/// Allowlist guard for WebView navigation.
-///
-/// Only HTTPS `lab.sonagi.space` and the bundled local fallback page may load
-/// inside the WebView. Other HTTPS origins open in the system browser; HTTP,
-/// `javascript:`, `file:`, and malformed URLs are always denied.
+/// Allowlist guard for WebView navigation without a custom dashboard URL.
 pub fn navigation_decision(raw: &str) -> NavigationDecision {
+    navigation_decision_with_custom_url(raw, None)
+}
+
+/// Allowlist guard for WebView navigation with an optional saved custom `https://` URL.
+///
+/// Built-in local pages (`index.html`, `fallback.html`), `https://lab.sonagi.space`,
+/// and the saved custom URL's exact HTTPS origin may load inside the WebView.
+/// Other HTTPS origins open in the system browser; HTTP, `javascript:`, `file:`,
+/// and malformed URLs are always denied.
+pub fn navigation_decision_with_custom_url(
+    raw: &str,
+    custom_url: Option<&str>,
+) -> NavigationDecision {
     match Url::parse(raw) {
         Ok(url) => {
-            if is_lab_url(&url) || is_local_fallback_url(&url) {
+            if is_local_app_url(&url)
+                || is_lab_url(&url)
+                || custom_url
+                    .and_then(|saved| Url::parse(saved).ok())
+                    .is_some_and(|allowed| is_same_https_origin(&url, &allowed))
+            {
                 NavigationDecision::Allow
             } else if url.scheme() == "https" {
                 NavigationDecision::OpenExternal
@@ -313,16 +410,48 @@ fn is_lab_url(url: &Url) -> bool {
         && url.password().is_none()
 }
 
-fn is_local_fallback_url(url: &Url) -> bool {
+fn is_same_https_origin(candidate: &Url, allowed: &Url) -> bool {
+    candidate.scheme() == "https"
+        && allowed.scheme() == "https"
+        && candidate.host_str().is_some()
+        && candidate.host_str() == allowed.host_str()
+        && candidate.port_or_known_default() == allowed.port_or_known_default()
+        && candidate.username().is_empty()
+        && candidate.password().is_none()
+}
+
+fn is_local_app_url(url: &Url) -> bool {
     let path = url.path();
-    let path_ok = path == "/" || path == "/fallback.html" || path == "/fallback";
+    let path_ok =
+        path == "/" || path == "/index.html" || path == "/fallback.html" || path == "/fallback";
+    let no_credentials = url.username().is_empty() && url.password().is_none();
     match url.scheme() {
-        "tauri" => url.host_str() == Some("localhost") && path_ok,
+        "tauri" => {
+            url.host_str() == Some("localhost") && url.port().is_none() && no_credentials && path_ok
+        }
         "http" | "https" => {
-            url.host_str() == Some("tauri.localhost") && url.port().is_none() && path_ok
+            url.host_str() == Some("tauri.localhost")
+                && url.port().is_none()
+                && no_credentials
+                && path_ok
         }
         _ => false,
     }
+}
+
+/// Interpret the Win32 return code of `GetCurrentPackageFullName`.
+///
+/// Only `ERROR_SUCCESS` (0) and `ERROR_INSUFFICIENT_BUFFER` (122) indicate that
+/// the current process has an MSIX/AppX package identity.
+/// `APPMODEL_ERROR_NO_PACKAGE` (15700) and unexpected failures return `false`.
+pub fn is_msix_package_query_result(status: u32) -> bool {
+    matches!(status, WIN32_ERROR_SUCCESS | WIN32_ERROR_INSUFFICIENT_BUFFER)
+}
+
+/// Packaged MSIX apps must never write to `HKCU\...\Run`; they declare
+/// `<desktop:StartupTask>` in `AppxManifest.xml` instead.
+pub fn should_use_registry_autostart(is_packaged_msix: bool) -> bool {
+    !is_packaged_msix
 }
 
 /// Format the `HKCU\...\Run` value: the executable path wrapped in quotes.
@@ -362,6 +491,7 @@ mod tests {
         assert!(!state.always_on_top);
         assert!(!state.locked);
         assert!(!state.autostart);
+        assert_eq!(state.custom_url, None);
     }
 
     #[test]
@@ -375,14 +505,40 @@ mod tests {
             always_on_top: true,
             locked: true,
             autostart: true,
+            custom_url: Some(LAB_WIDGET_URL.to_string()),
         };
         let json = serde_json::to_string(&state).expect("serialize state");
         assert!(json.contains("\"pinned_to_desktop\":true"));
         assert!(json.contains("\"always_on_top\":true"));
         assert!(json.contains("\"locked\":true"));
         assert!(json.contains("\"autostart\":true"));
+        assert!(json.contains("\"custom_url\":\"https://lab.sonagi.space/?widget=1\""));
         let parsed: WidgetState = serde_json::from_str(&json).expect("deserialize state");
         assert_eq!(parsed, state);
+    }
+
+    #[test]
+    fn v010_state_json_without_custom_url_deserializes_cleanly() {
+        let legacy = r#"{
+            "x": 1496,
+            "y": 24,
+            "width": 400,
+            "height": 760,
+            "pinned_to_desktop": true,
+            "always_on_top": false,
+            "locked": false,
+            "autostart": true
+        }"#;
+        let parsed: WidgetState = serde_json::from_str(legacy).expect("deserialize legacy state");
+        assert_eq!(parsed.x, Some(1496));
+        assert_eq!(parsed.y, Some(24));
+        assert_eq!(parsed.width, 400);
+        assert_eq!(parsed.height, 760);
+        assert!(parsed.pinned_to_desktop);
+        assert!(!parsed.always_on_top);
+        assert!(!parsed.locked);
+        assert!(parsed.autostart);
+        assert_eq!(parsed.custom_url, None);
     }
 
     #[test]
@@ -396,6 +552,7 @@ mod tests {
         assert_eq!(partial.width, 420);
         assert_eq!(partial.height, WINDOW_DEFAULT_HEIGHT);
         assert!(partial.pinned_to_desktop);
+        assert_eq!(partial.custom_url, None);
     }
 
     #[test]
@@ -434,6 +591,7 @@ mod tests {
             always_on_top: false,
             locked: true,
             autostart: false,
+            custom_url: Some("https://dashboard.example.com/widget".to_string()),
         };
         state.save_to_path(&path).expect("save state");
         assert_eq!(WidgetState::load_from_path(&path), state);
@@ -443,6 +601,150 @@ mod tests {
         assert_eq!(WidgetState::load_from_path(&path), WidgetState::default());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn validate_dashboard_url_accepts_https_and_rejects_unsafe() {
+        assert_eq!(
+            validate_dashboard_url("  https://lab.sonagi.space/?widget=1  "),
+            Ok(LAB_WIDGET_URL.to_string())
+        );
+        assert_eq!(
+            validate_dashboard_url("https://dashboard.example.com"),
+            Ok("https://dashboard.example.com/".to_string())
+        );
+        assert_eq!(
+            validate_dashboard_url("https://dash.example.com:8443/app?tab=1"),
+            Ok("https://dash.example.com:8443/app?tab=1".to_string())
+        );
+
+        for invalid in [
+            "",
+            "   ",
+            "not a url",
+            "http://lab.sonagi.space/?widget=1",
+            "http://example.com/",
+            "javascript:alert(1)",
+            "JavaScript:alert(1)",
+            "file:///C:/Windows/System32/cmd.exe",
+            "data:text/html,<h1>x</h1>",
+            "ftp://example.com/file",
+            "https://user:pass@example.com/",
+            "https://tauri.localhost/index.html",
+            "https://",
+        ] {
+            assert!(
+                validate_dashboard_url(invalid).is_err(),
+                "{invalid} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_dashboard_url_rejects_oversized_and_control_characters() {
+        let prefix = "https://example.com/";
+        let exact = format!("{prefix}{}", "a".repeat(MAX_DASHBOARD_URL_LEN - prefix.len()));
+        assert_eq!(exact.len(), MAX_DASHBOARD_URL_LEN);
+        assert!(validate_dashboard_url(&exact).is_ok());
+
+        let too_long = format!("{exact}a");
+        assert_eq!(too_long.len(), MAX_DASHBOARD_URL_LEN + 1);
+        assert!(validate_dashboard_url(&too_long).is_err());
+
+        for with_ctrl in [
+            "https://example.com/\tpath",
+            "https://example.com/\npath",
+            "https://example.com/\rpath",
+            "https://example.com/\0path",
+            "https://ex\tample.com/",
+            "https://example.com/\x1f",
+            "https://example.com/\x7f",
+        ] {
+            assert!(
+                validate_dashboard_url(with_ctrl).is_err(),
+                "{with_ctrl:?} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn url_socket_target_parses_default_and_custom_ports() {
+        assert_eq!(
+            url_socket_target(LAB_WIDGET_URL),
+            Some(("lab.sonagi.space".to_string(), 443))
+        );
+        assert_eq!(
+            url_socket_target("https://dash.example.com:8443/view"),
+            Some(("dash.example.com".to_string(), 8443))
+        );
+        assert_eq!(url_socket_target("http://example.com/"), None);
+        assert_eq!(url_socket_target("javascript:alert(1)"), None);
+    }
+
+    #[test]
+    fn startup_target_defaults_to_local_index_without_network() {
+        assert_eq!(startup_target_url(None, false), local_index_url());
+        assert_eq!(startup_target_url(None, true), local_index_url());
+        assert_eq!(
+            startup_target_url(Some(LAB_WIDGET_URL), true),
+            LAB_WIDGET_URL
+        );
+        assert_eq!(
+            startup_target_url(Some(LAB_WIDGET_URL), false),
+            fallback_url()
+        );
+    }
+
+    #[test]
+    fn trusted_local_origin_guard_allows_only_bundled_pages() {
+        for trusted in [
+            local_index_url(),
+            fallback_url(),
+            "http://tauri.localhost/",
+            "http://tauri.localhost/index.html",
+            "http://tauri.localhost/fallback.html",
+            "https://tauri.localhost/index.html",
+            "tauri://localhost/",
+            "tauri://localhost/index.html",
+            "tauri://localhost/fallback.html",
+        ] {
+            assert!(
+                is_trusted_local_origin(trusted),
+                "{trusted} must be trusted local origin"
+            );
+        }
+
+        for untrusted in [
+            "",
+            "not a url",
+            LAB_WIDGET_URL,
+            "https://dashboard.example.com/",
+            "http://tauri.localhost:8080/index.html",
+            "https://tauri.localhost.evil.example/index.html",
+            "https://tauri.localhost@evil.example/index.html",
+            "tauri://localhost.evil.example/index.html",
+            "http://tauri.localhost/evil/path.html",
+            "javascript:alert(1)",
+            "file:///C:/index.html",
+        ] {
+            assert!(
+                !is_trusted_local_origin(untrusted),
+                "{untrusted} must NOT be trusted local origin"
+            );
+        }
+    }
+
+    #[test]
+    fn msix_package_query_and_autostart_policy() {
+        assert!(!is_msix_package_query_result(
+            WIN32_APPMODEL_ERROR_NO_PACKAGE
+        ));
+        assert!(is_msix_package_query_result(WIN32_ERROR_INSUFFICIENT_BUFFER));
+        assert!(is_msix_package_query_result(WIN32_ERROR_SUCCESS));
+        assert!(!is_msix_package_query_result(5));
+
+        assert!(!should_use_registry_autostart(true));
+        assert!(should_use_registry_autostart(false));
     }
 
     #[test]
@@ -609,11 +911,14 @@ mod tests {
     }
 
     #[test]
-    fn url_allowlist_accepts_local_fallback_page() {
+    fn url_allowlist_accepts_local_pages() {
+        assert!(is_allowed_in_app("http://tauri.localhost/index.html"));
         assert!(is_allowed_in_app("http://tauri.localhost/fallback.html"));
         assert!(is_allowed_in_app("https://tauri.localhost/fallback.html"));
+        assert!(is_allowed_in_app("tauri://localhost/index.html"));
         assert!(is_allowed_in_app("tauri://localhost/fallback.html"));
         assert!(is_allowed_in_app("http://tauri.localhost/"));
+        assert!(is_allowed_in_app(local_index_url()));
         assert!(is_allowed_in_app(fallback_url()));
 
         assert!(!is_allowed_in_app(
@@ -625,6 +930,31 @@ mod tests {
         assert!(!is_allowed_in_app(
             "tauri://localhost.evil.example/fallback.html"
         ));
+    }
+
+    #[test]
+    fn navigation_decision_supports_custom_https_origin() {
+        let custom = Some("https://dash.example.com:8443/home");
+        assert_eq!(
+            navigation_decision_with_custom_url("https://dash.example.com:8443/settings", custom),
+            NavigationDecision::Allow
+        );
+        assert_eq!(
+            navigation_decision_with_custom_url("https://dash.example.com/settings", custom),
+            NavigationDecision::OpenExternal
+        );
+        assert_eq!(
+            navigation_decision_with_custom_url("https://other.example.com/", custom),
+            NavigationDecision::OpenExternal
+        );
+        assert_eq!(
+            navigation_decision_with_custom_url("http://dash.example.com:8443/home", custom),
+            NavigationDecision::Deny
+        );
+        assert_eq!(
+            navigation_decision_with_custom_url("javascript:alert(1)", custom),
+            NavigationDecision::Deny
+        );
     }
 
     #[test]
