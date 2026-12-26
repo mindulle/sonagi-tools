@@ -1,0 +1,93 @@
+name: Release Sonagi Desktop Widget (Windows)
+
+on:
+  push:
+    tags:
+      - 'desktop-widget-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows-widget:
+    name: Test, clippy, build and release Windows widget
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/sonagi-desktop-widget/src-tauri
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/sonagi-desktop-widget/src-tauri -> target
+
+      - name: Run unit tests
+        run: cargo test
+
+      - name: Run clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Build Windows portable .exe and NSIS installer
+        working-directory: apps/sonagi-desktop-widget
+        run: npx --yes @tauri-apps/cli@^2 build --bundles nsis
+
+      - name: Stage release binaries and SHA256SUMS.txt
+        working-directory: .
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $distDir = 'release-dist'
+          if (Test-Path $distDir) {
+            Remove-Item -Recurse -Force $distDir
+          }
+          New-Item -ItemType Directory -Path $distDir | Out-Null
+
+          $portableSrc = 'apps/sonagi-desktop-widget/src-tauri/target/release/sonagi-desktop-widget.exe'
+          if (-not (Test-Path $portableSrc)) {
+            throw "Portable binary not found: $portableSrc"
+          }
+          Copy-Item -LiteralPath $portableSrc -Destination (Join-Path $distDir 'sonagi-desktop-widget.exe') -Force
+
+          $nsisFiles = @(Get-ChildItem -Path 'apps/sonagi-desktop-widget/src-tauri/target/release/bundle/nsis' -Filter '*.exe' -File)
+          if ($nsisFiles.Count -ne 1) {
+            throw "Expected exactly 1 NSIS installer .exe, found $($nsisFiles.Count): $($nsisFiles.Name -join ', ')"
+          }
+          Copy-Item -LiteralPath $nsisFiles[0].FullName -Destination (Join-Path $distDir 'sonagi-desktop-widget-x64-setup.exe') -Force
+
+          $checksumLines = Get-ChildItem -Path $distDir -File | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          }
+          $checksumPath = Join-Path (Resolve-Path $distDir).Path 'SHA256SUMS.txt'
+          [System.IO.File]::WriteAllText(
+            $checksumPath,
+            (($checksumLines -join "`n") + "`n"),
+            (New-Object System.Text.UTF8Encoding $false)
+          )
+          Get-Content -Path $checksumPath
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sonagi-desktop-widget-windows
+          path: release-dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/desktop-widget-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Sonagi Desktop Widget ${{ github.ref_name }}"
+          generate_release_notes: true
+          make_latest: false
+          files: release-dist/*

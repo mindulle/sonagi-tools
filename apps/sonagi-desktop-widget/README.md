@@ -4,6 +4,16 @@
 
 ## 다운로드
 
+### GitHub Releases (권장)
+
+`desktop-widget-v*` 태그로 배포된 릴리스에서 아래 파일을 바로 내려받을 수 있습니다.
+
+- `sonagi-desktop-widget-x64-setup.exe` — NSIS 설치 관리자(현재 사용자 설치, 관리자 권한 불필요)
+- `sonagi-desktop-widget.exe` — 설치 없이 바로 실행하는 포터블 실행 파일
+- `SHA256SUMS.txt` — 위 두 파일의 SHA-256 체크섬
+
+### GitHub Actions Artifacts (개발·PR 빌드)
+
 1. GitHub Actions의 `Sonagi Desktop Widget (Windows)` 워크플로를 엽니다.
 2. 최신 실행의 Artifacts에서 `sonagi-desktop-widget-windows`를 내려받습니다.
 3. 압축을 풀면 두 파일이 들어 있습니다.
@@ -68,3 +78,16 @@ npx --yes @tauri-apps/cli@^2 build --bundles nsis
 ```
 
 CI(`.github/workflows/sonagi-desktop-widget.yml`)는 `windows-latest`에서 같은 테스트·clippy·빌드를 실행하고 `.exe`와 NSIS 설치 관리자를 Artifact로 올립니다.
+
+## 릴리스
+
+`desktop-widget-v*` 태그(예: `desktop-widget-v0.1.0`)를 푸시하면 `.github/workflows/release-desktop-widget.yml`이 자동으로 실행됩니다.
+
+1. `windows-latest`에서 테스트·clippy·NSIS 빌드를 실행합니다.
+2. 바이너리를 공백 없는 파일명(`sonagi-desktop-widget.exe`, `sonagi-desktop-widget-x64-setup.exe`)으로 스테이징하고 `SHA256SUMS.txt`를 생성합니다.
+3. `sonagi-desktop-widget-windows` Artifact를 업로드하고, `make_latest: false`로 GitHub Release를 발행합니다(CLI의 `Latest` 릴리스는 변경하지 않습니다).
+
+```bash
+git tag desktop-widget-v0.1.0
+git push origin desktop-widget-v0.1.0
+```
