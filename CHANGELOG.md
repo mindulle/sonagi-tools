@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.12.0](https://github.com/mindulle/sonagi-tools/compare/v1.11.0...v1.12.0) (2026-12-26)
+
+
+### Features
+
+* **apps:** add SONAGI Desktop Widget Tauri v2 app with Windows CI ([#164](https://github.com/mindulle/sonagi-tools/issues/164)) ([b06e8a2](https://github.com/mindulle/sonagi-tools/commit/b06e8a2c3003a80b5cc5c5dafad7263988680eb3))
+* **desktop-widget:** offline local mode, custom URL, and MSIX Store packaging (v0.2.0) ([#166](https://github.com/mindulle/sonagi-tools/issues/166)) ([bfcbbf5](https://github.com/mindulle/sonagi-tools/commit/bfcbbf5711167ac39df64c62e099635a7a6dbcc1))
+* **factcheck-workbench:** add WebAPK-grade standalone PWA support ([#163](https://github.com/mindulle/sonagi-tools/issues/163)) ([dfe9ecc](https://github.com/mindulle/sonagi-tools/commit/dfe9ecc924451a07de9b475ec88161fff8017e76))
+* **factcheck-workbench:** stage 2 mobile compression, sample verification previews, and masthead polish ([#161](https://github.com/mindulle/sonagi-tools/issues/161)) ([94702b9](https://github.com/mindulle/sonagi-tools/commit/94702b945bf0f4b7ea0e9e6843bcc35464787334))
+* **factcheck-workbench:** sync Option 1 brand identity and Mindulle Studio footer ([#162](https://github.com/mindulle/sonagi-tools/issues/162)) ([24d7e44](https://github.com/mindulle/sonagi-tools/commit/24d7e44dc6f5523bff31ecd600829a8122a2ad2d))
+
+
+### Bug Fixes
+
+* **factcheck-workbench:** resolve P0 layout overlaps, tap targets, a11y, micro-text, and mixed transition ([#159](https://github.com/mindulle/sonagi-tools/issues/159)) ([2d6da6f](https://github.com/mindulle/sonagi-tools/commit/2d6da6f19e71b42d672beda7f380953e639f5d73))
+
 ## [1.11.0](https://github.com/mindulle/sonagi-tools/compare/v1.10.0...v1.11.0) (2026-12-13)
 
 
