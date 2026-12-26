@@ -284,6 +284,8 @@
           })
           .catch(function (err) {
             setStatus(typeof err === "string" ? err : "URL 연결에 실패했습니다.", "error");
+          })
+          .finally(function () {
             connectBtn.disabled = false;
           });
       });

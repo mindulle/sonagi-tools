@@ -267,15 +267,25 @@ pub fn initial_bounds(state: &WidgetState, work: WorkArea) -> WindowBounds {
     }
 }
 
+/// Maximum byte length allowed for a custom dashboard URL.
+pub const MAX_DASHBOARD_URL_LEN: usize = 2048;
+
 /// Validate a user-supplied custom web dashboard URL.
 ///
-/// Only absolute `https://` URLs with a non-empty remote host and no embedded
-/// credentials are accepted. `http://`, `javascript:`, `file:`, `data:`,
-/// `tauri.localhost`, empty strings, and malformed URLs are rejected.
+/// Only absolute `https://` URLs up to 2048 bytes with no ASCII control
+/// characters, a non-empty remote host, and no embedded credentials are
+/// accepted. `http://`, `javascript:`, `file:`, `data:`, `tauri.localhost`,
+/// empty strings, and malformed URLs are rejected.
 pub fn validate_dashboard_url(raw: &str) -> Result<String, &'static str> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err("URL을 입력하세요.");
+    }
+    if trimmed.len() > MAX_DASHBOARD_URL_LEN {
+        return Err("URL 길이가 너무 깁니다 (최대 2048바이트).");
+    }
+    if trimmed.chars().any(|ch| ch.is_ascii_control()) {
+        return Err("URL에 제어 문자를 포함할 수 없습니다.");
     }
     let parsed = Url::parse(trimmed).map_err(|_| "올바른 URL 형식이 아닙니다.")?;
     if parsed.scheme() != "https" {
@@ -626,6 +636,33 @@ mod tests {
             assert!(
                 validate_dashboard_url(invalid).is_err(),
                 "{invalid} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_dashboard_url_rejects_oversized_and_control_characters() {
+        let prefix = "https://example.com/";
+        let exact = format!("{prefix}{}", "a".repeat(MAX_DASHBOARD_URL_LEN - prefix.len()));
+        assert_eq!(exact.len(), MAX_DASHBOARD_URL_LEN);
+        assert!(validate_dashboard_url(&exact).is_ok());
+
+        let too_long = format!("{exact}a");
+        assert_eq!(too_long.len(), MAX_DASHBOARD_URL_LEN + 1);
+        assert!(validate_dashboard_url(&too_long).is_err());
+
+        for with_ctrl in [
+            "https://example.com/\tpath",
+            "https://example.com/\npath",
+            "https://example.com/\rpath",
+            "https://example.com/\0path",
+            "https://ex\tample.com/",
+            "https://example.com/\x1f",
+            "https://example.com/\x7f",
+        ] {
+            assert!(
+                validate_dashboard_url(with_ctrl).is_err(),
+                "{with_ctrl:?} must be rejected"
             );
         }
     }
@@ -1090,5 +1127,98 @@ mod tests {
         // Invalid scales fall back to 1.0 instead of producing NaN/zero.
         assert_eq!(physical_to_logical_u32(400, 0.0), 400);
         assert_eq!(physical_to_logical_u32(400, f64::NAN), 400);
+    }
+
+    #[test]
+    fn dpi_scaled_work_area_clamps_logical_bounds_on_all_scales() {
+        for scale in [1.25_f64, 1.5, 2.0] {
+            // Physical secondary-left work area corresponding to 1920x1040 logical.
+            let physical = WorkArea {
+                x: (-1920.0 * scale).round() as i32,
+                y: 0,
+                width: (1920.0 * scale).round() as u32,
+                height: (1040.0 * scale).round() as u32,
+            };
+            let work = physical_work_area_to_logical(physical, scale);
+            assert_eq!(
+                work,
+                WorkArea {
+                    x: -1920,
+                    y: 0,
+                    width: 1920,
+                    height: 1040,
+                }
+            );
+
+            // Oversized/off-screen persisted logical bounds are clamped onto
+            // this work area (and never mixed with physical pixels).
+            let clamped = clamp_bounds(
+                WindowBounds {
+                    x: 9000,
+                    y: -500,
+                    width: 5000,
+                    height: 2000,
+                },
+                work,
+            );
+            assert_eq!(
+                clamped,
+                WindowBounds {
+                    x: -1920,
+                    y: 0,
+                    width: 1920,
+                    height: 1040,
+                }
+            );
+
+            let initial = initial_bounds(
+                &WidgetState {
+                    x: Some(9000),
+                    y: Some(-500),
+                    ..WidgetState::default()
+                },
+                work,
+            );
+            assert_eq!(
+                initial,
+                WindowBounds {
+                    x: -1920 + 1920 - 400,
+                    y: 0,
+                    width: 400,
+                    height: 760,
+                }
+            );
+        }
+
+        // A 200%-scaled 640x840 physical work area is only 320x420 logical,
+        // smaller than the logical minimums, so bounds shrink to the monitor.
+        let small = physical_work_area_to_logical(
+            WorkArea {
+                x: 0,
+                y: 0,
+                width: 640,
+                height: 840,
+            },
+            2.0,
+        );
+        assert_eq!(
+            small,
+            WorkArea {
+                x: 0,
+                y: 0,
+                width: 320,
+                height: 420,
+            }
+        );
+        let bounds = default_bounds(small);
+        assert_eq!(
+            bounds,
+            WindowBounds {
+                x: 0,
+                y: 0,
+                width: 320,
+                height: 420,
+            }
+        );
     }
 }
