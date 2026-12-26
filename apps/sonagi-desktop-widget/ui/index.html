@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<title>Sonagi Desktop Widget</title>
+<style>
+:root {
+  --bg: #111318;
+  --card: #181B22;
+  --surface-subtle: #1E222B;
+  --ink: #F4F2EC;
+  --ink-secondary: #B8B4A8;
+  --ink-muted: #7E8494;
+  --border: #2A2F3A;
+  --border-strong: #3A4150;
+  --accent: #EAB308;
+  --accent-hover: #FACC15;
+  --accent-soft: rgba(234, 179, 8, 0.14);
+  --danger: #F87171;
+  --font-sans: "Pretendard Variable", "Pretendard", "Segoe UI", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  word-break: keep-all;
+}
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: move;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink);
+}
+.brand-seed {
+  color: var(--accent);
+}
+.wordmark {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1;
+}
+.mode-badge {
+  padding: 2px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+}
+.workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 12px 18px;
+  max-width: 480px;
+  margin: 0 auto;
+}
+.card {
+  padding: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.card-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.card-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.card-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.clock-time {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.clock-date {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+.task-form {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 120ms ease;
+}
+.input::placeholder {
+  color: var(--ink-muted);
+}
+.input:focus {
+  border-color: var(--accent);
+}
+.input-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.btn-accent {
+  background: var(--accent);
+  color: #111318;
+}
+.btn-accent:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.btn-full {
+  width: 100%;
+  margin-top: 8px;
+}
+.btn-ghost {
+  height: auto;
+  padding: 2px 6px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.btn-ghost:hover {
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+.task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.task-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.task-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: transparent;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 4px;
+  color: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.task-toggle[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #111318;
+}
+.task-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.task-item.is-done .task-text {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+.task-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--ink-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.task-delete:hover {
+  color: var(--danger);
+  background: rgba(248, 113, 113, 0.1);
+}
+.task-empty {
+  padding: 12px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-muted);
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+}
+.task-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.url-desc {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+.url-form {
+  display: flex;
+  flex-direction: column;
+}
+.status-msg {
+  margin: 8px 0 0;
+  font-size: 12px;
+  min-height: 16px;
+  color: var(--ink-secondary);
+}
+.status-msg.is-error {
+  color: var(--danger);
+}
+.status-msg.is-ok {
+  color: var(--accent);
+}
+.tray-note {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+.hidden {
+  display: none;
+}
+</style>
+</head>
+<body>
+<header class="topbar" data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region>
+    <svg class="brand-seed" width="15" height="15" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <path d="M 6 15 A 10 10 0 0 1 26 15" stroke="#F4F2EC" stroke-width="2" stroke-linecap="round"/>
+      <line x1="16" y1="8" x2="16" y2="23" stroke="#F4F2EC" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="16" cy="24" r="3" fill="currentColor"/>
+    </svg>
+    <span class="wordmark" data-tauri-drag-region>SONAGI WIDGET</span>
+  </div>
+  <span class="mode-badge">LOCAL</span>
+</header>
+
+<main class="workspace">
+  <section class="card" aria-labelledby="clock-heading">
+    <div class="card-header">
+      <div class="card-title-row">
+        <svg class="card-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/>
+          <path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <h2 class="card-title" id="clock-heading">오늘 시계 · 날짜</h2>
+      </div>
+      <span class="card-meta" id="clock-tz">LOCAL</span>
+    </div>
+    <p class="clock-time" id="clock-time">--:--:--</p>
+    <p class="clock-date" id="clock-date">불러오는 중...</p>
+  </section>
+
+  <section class="card" aria-labelledby="tasks-heading">
+    <div class="card-header">
+      <div class="card-title-row">
+        <svg class="card-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="2"/>
+          <path d="M8.5 12.5l2.3 2.3L15.8 9.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <h2 class="card-title" id="tasks-heading">빠른 할 일</h2>
+      </div>
+      <span class="card-meta" id="task-count">0 / 0</span>
+    </div>
+    <form class="task-form" id="task-form">
+      <input class="input" id="task-input" type="text" maxlength="140" placeholder="할 일을 입력하고 추가하세요" aria-label="새 할 일" autocomplete="off">
+      <button class="btn btn-accent" type="submit" aria-label="할 일 추가">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+        <span>추가</span>
+      </button>
+    </form>
+    <ul class="task-list" id="task-list"></ul>
+    <p class="task-empty hidden" id="task-empty">아직 등록된 할 일이 없습니다. 이 기기에만 저장됩니다.</p>
+    <div class="task-footer">
+      <span id="task-storage-note">오프라인 로컬 저장</span>
+      <button class="btn btn-ghost hidden" id="clear-done-btn" type="button">완료 항목 정리</button>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="dashboard-heading">
+    <div class="card-header">
+      <div class="card-title-row">
+        <svg class="card-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/>
+          <path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18" stroke="currentColor" stroke-width="1.8"/>
+        </svg>
+        <h2 class="card-title" id="dashboard-heading">웹 대시보드 연결</h2>
+      </div>
+      <span class="card-meta">HTTPS</span>
+    </div>
+    <p class="url-desc">원하는 개인 HTTPS 웹 대시보드를 바탕화면에 고정할 수 있습니다.</p>
+    <form class="url-form" id="url-form" novalidate>
+      <input class="input input-mono" id="url-input" type="url" placeholder="https://lab.sonagi.space/?widget=1" aria-label="대시보드 HTTPS URL" spellcheck="false" autocomplete="off">
+      <button class="btn btn-accent btn-full" id="connect-btn" type="submit">
+        <span>연결하기</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </form>
+    <p class="status-msg" id="url-status" role="status" aria-live="polite"></p>
+    <p class="tray-note">연결 후에도 시스템 트레이 메뉴의 "대시보드 URL 설정 / 로컬 모드"를 눌러 언제든 이 화면으로 돌아올 수 있습니다.</p>
+  </section>
+
+  <footer class="footer">
+    <span>Mindulle Studio</span>
+    <span id="app-version">v0.2.0</span>
+  </footer>
+</main>
+<script src="widget.js"></script>
+</body>
+</html>

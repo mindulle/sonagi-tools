@@ -1,4 +1,4 @@
-//! Windows-specific desktop pinning, Win+D defense, and HKCU autostart.
+//! Windows-specific desktop pinning, Win+D defense, MSIX detection, and autostart.
 //!
 //! Deliberately avoids WorkerW reparenting: on Windows 11 24H2+ that breaks
 //! WebView2 keyboard/IME input (including Korean composition). Instead the
@@ -12,16 +12,18 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
 use windows_sys::Win32::System::Registry::{
     RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
     KEY_SET_VALUE, REG_SZ,
 };
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, PostMessageW, SetWindowLongPtrW,
     SetWindowPos, ShowWindow, GWL_EXSTYLE, GWL_WNDPROC, HTCAPTION, HWND_BOTTOM, HWND_TOPMOST,
-    SIZE_MINIMIZED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_RESTORE, WINDOWPOS,
-    WM_APP, WM_NCLBUTTONDOWN, WM_SIZE, WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW,
-    WS_EX_TOOLWINDOW,
+    SIZE_MINIMIZED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_RESTORE,
+    SW_SHOWNORMAL, WINDOWPOS, WM_APP, WM_NCLBUTTONDOWN, WM_SIZE, WM_WINDOWPOSCHANGING, WNDPROC,
+    WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
 const WM_APP_RESTORE: u32 = WM_APP + 1;
@@ -34,6 +36,38 @@ static PREVIOUS_PROCS: OnceLock<Mutex<HashMap<usize, WNDPROC>>> = OnceLock::new(
 
 fn previous_procs() -> &'static Mutex<HashMap<usize, WNDPROC>> {
     PREVIOUS_PROCS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Return `true` when the current process runs with MSIX/AppX package identity.
+pub fn is_packaged_msix() -> bool {
+    let mut length: u32 = 0;
+    let status = unsafe { GetCurrentPackageFullName(&mut length, std::ptr::null_mut()) };
+    core::is_msix_package_query_result(status)
+}
+
+/// Open Windows Settings -> Startup Apps so MSIX users can toggle the declared
+/// `<desktop:StartupTask>` natively without writing to the Run registry key.
+pub fn open_startup_apps_settings() -> Result<(), String> {
+    let operation = core::to_wide_null("open");
+    let target = core::to_wide_null(core::STARTUP_APPS_SETTINGS_URI);
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            operation.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if (result as isize) > 32 {
+        Ok(())
+    } else {
+        Err(format!(
+            "ShellExecuteW failed to open startup settings: {}",
+            result as isize
+        ))
+    }
 }
 
 /// Update the atomic flags read by the window subclass procedure.
@@ -168,7 +202,12 @@ unsafe extern "system" fn widget_wndproc(
 
 /// Add or remove `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 /// Uses only HKCU so no administrator rights are needed.
+/// Refuses to write to the Run key when running inside an MSIX package.
 pub fn set_autostart(enabled: bool, exe_path: &str) -> Result<(), String> {
+    if !core::should_use_registry_autostart(is_packaged_msix()) {
+        return Err("HKCU Run autostart is disabled inside an MSIX package".to_string());
+    }
+
     let subkey = core::to_wide_null(core::RUN_KEY);
     let value_name = core::to_wide_null(core::RUN_VALUE_NAME);
     let mut key: HKEY = std::ptr::null_mut();

@@ -1,12 +1,9 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Allow frameless header dragging in the local fallback page and the trusted SONAGI Lab widget origin",
+  "description": "Allow frameless header dragging on the built-in local widget and offline fallback pages",
   "windows": ["main"],
   "local": true,
-  "remote": {
-    "urls": ["https://lab.sonagi.space/*"]
-  },
   "permissions": [
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize"
