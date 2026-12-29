@@ -1,0 +1,16 @@
+{
+  "name": "sonagi-news-inbox",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "kv_namespaces": [
+    {
+      "binding": "NEWS_INBOX",
+      "id": "8577672893404822a74bc1aa28ed5161"
+    }
+  ]
+}

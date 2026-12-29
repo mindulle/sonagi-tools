@@ -1,0 +1,20 @@
+{
+  "name": "@sonagi/news-inbox-worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cloudflare Email Worker that ingests newsletters into KV for read-only API access",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "postal-mime": "^4.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "typescript": "^5.3.3"
+  }
+}
