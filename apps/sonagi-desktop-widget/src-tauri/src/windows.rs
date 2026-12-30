@@ -10,7 +10,7 @@ use crate::core;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
 use windows_sys::Win32::System::Registry::{
@@ -30,7 +30,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 const WM_APP_RESTORE: u32 = WM_APP + 1;
 const WM_APP_POWER_RESUME: u32 = WM_APP + 2;
 
-type ResumeCallback = Box<dyn Fn() + Send + Sync>;
+type ResumeCallback = Arc<dyn Fn() + Send + Sync>;
 
 static PINNED_TO_DESKTOP: AtomicBool = AtomicBool::new(true);
 static ALWAYS_ON_TOP: AtomicBool = AtomicBool::new(false);
@@ -50,7 +50,7 @@ fn resume_handler() -> &'static Mutex<Option<ResumeCallback>> {
 /// Register a non-blocking callback invoked when Windows wakes from sleep/standby.
 pub fn set_resume_handler<F: Fn() + Send + Sync + 'static>(handler: F) {
     if let Ok(mut slot) = resume_handler().lock() {
-        *slot = Some(Box::new(handler));
+        *slot = Some(Arc::new(handler));
     }
 }
 
@@ -219,10 +219,11 @@ unsafe extern "system" fn widget_wndproc(
             let _ = PostMessageW(hwnd, WM_APP_POWER_RESUME, 0, 0);
         }
         WM_APP_POWER_RESUME => {
-            if let Ok(slot) = resume_handler().lock() {
-                if let Some(ref handler) = *slot {
-                    handler();
-                }
+            // Clone the Arc and release the mutex BEFORE invoking handler() so
+            // back-to-back power resume messages cannot self-deadlock on COM STA re-entrancy.
+            let handler = resume_handler().lock().ok().and_then(|slot| slot.clone());
+            if let Some(handler) = handler {
+                handler();
             }
             return 0;
         }

@@ -21,6 +21,9 @@ pub const RECOVERY_STATUS_EVENT: &str = "sonagi://recovery-status";
 /// Title sentinel set by the read-only DOM error detector when WebView2 itself
 /// renders a Cloudflare 1033 / Tunnel error page (without exposing any remote IPC).
 pub const DOM_CLOUDFLARE_ERROR_SENTINEL: &str = "__SONAGI_CLOUDFLARE_ERROR__";
+/// Title sentinel set by the read-only DOM error detector when WebView2 renders
+/// its built-in Chromium/Edge network error DOM (`#main-frame-error` / `body.neterror`).
+pub const DOM_NETERROR_SENTINEL: &str = "__SONAGI_NETERROR__";
 
 /// Gentle auto-retry backoff schedule (never stops permanently).
 pub const INITIAL_RETRY_DELAY_MS: u64 = 2_000;
@@ -476,14 +479,23 @@ pub fn extract_html_title(body_snippet: &str) -> Option<String> {
     }
 }
 
-/// Detect unambiguous Cloudflare Tunnel / 5xx error page titles (or our DOM sentinel).
-pub fn is_error_page_title(title: &str) -> bool {
+/// Classify an unambiguous error page title (or DOM detector sentinel) into a
+/// tailored [`ProbeAssessment`] without mislabeling non-Cloudflare 502/503/504
+/// or built-in WebView2 neterror pages as Cloudflare Error 1033.
+pub fn assess_error_page_title(target_url: &str, title: &str) -> Option<ProbeAssessment> {
     let lower = title.trim().to_ascii_lowercase();
     if lower.is_empty() {
-        return false;
+        return None;
     }
-    let sentinel = DOM_CLOUDFLARE_ERROR_SENTINEL.to_ascii_lowercase();
-    lower == sentinel
+
+    if lower == DOM_NETERROR_SENTINEL.to_ascii_lowercase() {
+        return Some(ProbeAssessment::connection_failed(
+            target_url,
+            "페이지를 불러오지 못했습니다 — 네트워크 또는 Tailscale 연결 대기 중",
+        ));
+    }
+
+    if lower == DOM_CLOUDFLARE_ERROR_SENTINEL.to_ascii_lowercase()
         || lower.contains("cloudflare tunnel error")
         || lower.contains("argo tunnel error")
         || lower.contains("error code: 1033")
@@ -492,56 +504,90 @@ pub fn is_error_page_title(title: &str) -> bool {
         || lower.contains("| 530:")
         || lower.contains("530 origin dns error")
         || lower.contains("530: origin dns error")
-        || lower.contains("502 bad gateway")
-        || lower.contains("503 service unavailable")
-        || lower.contains("503 service temporarily unavailable")
-        || lower.contains("504 gateway time-out")
-        || lower.contains("504 gateway timeout")
-        || lower.contains("520 web server")
-        || lower.contains("521 web server")
-        || lower.contains("522 connection timed out")
-        || lower.contains("523 origin is unreachable")
-        || lower.contains("524 a timeout occurred")
-        || lower.contains("525 ssl handshake failed")
-        || lower.contains("526 invalid ssl certificate")
-        || lower.contains("| 520:")
-        || lower.contains("| 521:")
-        || lower.contains("| 522:")
-        || lower.contains("| 523:")
-        || lower.contains("| 524:")
-        || lower.contains("| 525:")
-        || lower.contains("| 526:")
+    {
+        return Some(ProbeAssessment::cloudflare_tunnel_error(
+            Some(530),
+            "Cloudflare Tunnel 오류 (HTTP 530 / Error 1033) 감지 — Tailscale DNS 연결 대기 중",
+        ));
+    }
+
+    for (code, markers) in [
+        (520_u16, &["520 web server", "| 520:"][..]),
+        (521_u16, &["521 web server", "| 521:"][..]),
+        (522_u16, &["522 connection timed out", "| 522:"][..]),
+        (523_u16, &["523 origin is unreachable", "| 523:"][..]),
+        (524_u16, &["524 a timeout occurred", "| 524:"][..]),
+        (525_u16, &["525 ssl handshake failed", "| 525:"][..]),
+        (526_u16, &["526 invalid ssl certificate", "| 526:"][..]),
+    ] {
+        if markers.iter().any(|marker| lower.contains(marker)) {
+            return Some(ProbeAssessment::cloudflare_tunnel_error(
+                Some(code),
+                format!("Cloudflare 원본 연결 오류 (HTTP {code}) 감지 — Tailscale 연결 대기 중"),
+            ));
+        }
+    }
+
+    for (code, markers) in [
+        (502_u16, &["502 bad gateway"][..]),
+        (
+            503_u16,
+            &[
+                "503 service unavailable",
+                "503 service temporarily unavailable",
+            ][..],
+        ),
+        (
+            504_u16,
+            &["504 gateway time-out", "504 gateway timeout"][..],
+        ),
+    ] {
+        if markers.iter().any(|marker| lower.contains(marker)) {
+            return Some(ProbeAssessment {
+                healthy: false,
+                status_code: Some(code),
+                failure_kind: Some(ProbeFailureKind::ServerError),
+                headline: waiting_headline(target_url, Some(ProbeFailureKind::ServerError))
+                    .to_string(),
+                detail: format!("서버 응답 오류 (HTTP {code}) 감지 — 정상 응답 대기 중"),
+            });
+        }
+    }
+
+    None
 }
 
-/// Detect Cloudflare Tunnel / Error 1033 / interstitial challenge markers in a response body.
-pub fn is_cloudflare_error_body(body_snippet: &str) -> bool {
+/// Detect unambiguous Cloudflare Tunnel / 5xx error page titles (or our DOM sentinels).
+pub fn is_error_page_title(title: &str) -> bool {
+    assess_error_page_title(LAB_WIDGET_URL, title).is_some()
+}
+
+/// Detect strict Cloudflare error DOM/title/plain-text markers safe to apply even
+/// to HTTP 200 responses from non-Cloudflare origins without false-positiving on
+/// dashboard content (e.g. a task titled "Fix Cloudflare Error 1033").
+pub fn is_strict_cloudflare_error_body(body_snippet: &str) -> bool {
     let trimmed = body_snippet.trim();
     if trimmed.is_empty() {
         return false;
     }
     let lower = trimmed.to_ascii_lowercase();
 
-    // Strong Cloudflare error DOM / text signatures.
-    if lower.contains("cloudflare tunnel error")
-        || lower.contains("argo tunnel error")
-        || lower.contains("cf-error-details")
+    // Strong Cloudflare error DOM signatures.
+    if lower.contains("cf-error-details")
         || lower.contains("cf-error-code")
         || lower.contains("cf-error-overview")
     {
         return true;
     }
 
-    // Cloudflare's minimal plain-text 530 body is literally `error code: 1033`.
+    // Cloudflare's minimal plain-text 530 body is literally `error code: 1033`
+    // (or a short plain-text tunnel error snippet).
     if lower == "error code: 1033"
         || (lower.len() <= 256
-            && (lower.contains("error code: 1033") || lower.contains("error 1033")))
-    {
-        return true;
-    }
-
-    // Error 1033 paired with Cloudflare branding / Ray ID.
-    if (lower.contains("error code: 1033") || lower.contains("error 1033"))
-        && (lower.contains("cloudflare") || lower.contains("ray id"))
+            && (lower.contains("error code: 1033")
+                || lower.contains("error 1033")
+                || lower.contains("cloudflare tunnel error")
+                || lower.contains("argo tunnel error")))
     {
         return true;
     }
@@ -569,6 +615,20 @@ pub fn is_cloudflare_error_body(body_snippet: &str) -> bool {
     }
 
     false
+}
+
+/// Detect Cloudflare Tunnel / Error 1033 / interstitial challenge markers in a response body,
+/// including looser body-text heuristics intended for non-200 or Cloudflare-served responses.
+pub fn is_cloudflare_error_body(body_snippet: &str) -> bool {
+    if is_strict_cloudflare_error_body(body_snippet) {
+        return true;
+    }
+    let lower = body_snippet.trim().to_ascii_lowercase();
+    if lower.contains("cloudflare tunnel error") || lower.contains("argo tunnel error") {
+        return true;
+    }
+    (lower.contains("error code: 1033") || lower.contains("error 1033"))
+        && (lower.contains("cloudflare") || lower.contains("ray id"))
 }
 
 /// Return `true` when `content_type` is absent or specifies HTML/XHTML.
@@ -627,8 +687,16 @@ pub fn evaluate_http_probe(
         );
     }
 
-    // 2. Any response body matching Cloudflare Error 1033 / Tunnel error / challenge.
-    if is_cloudflare_error_body(body_snippet) {
+    // 2. Response body matching Cloudflare Error 1033 / Tunnel error / challenge.
+    // Gate loose body-text heuristics ("error 1033" + "cloudflare") on non-200
+    // or Cloudflare-served responses so a healthy HTTP 200 dashboard displaying
+    // user tasks like "Fix Cloudflare Error 1033" never false-positives.
+    let cloudflare_body_matched = if status_code != 200 || is_cloudflare_server {
+        is_cloudflare_error_body(body_snippet)
+    } else {
+        is_strict_cloudflare_error_body(body_snippet)
+    };
+    if cloudflare_body_matched {
         let detail = if status_code == 200 {
             "Cloudflare 오류 페이지(Error 1033)가 감지됨 — Tailscale DNS 활성화 대기 중".to_string()
         } else {
@@ -1786,9 +1854,11 @@ mod tests {
         assert_eq!(result.status_code, Some(200));
         assert_eq!(result.failure_kind, None);
 
-        // A legitimate dashboard page mentioning "Error 1033" inside a task item must still pass.
+        // A legitimate dashboard page mentioning "Fix Cloudflare Error 1033"
+        // (and even "Cloudflare Tunnel error") inside user tasks must still pass
+        // when served as HTTP 200 from a non-Cloudflare origin.
         let dashboard_with_task = format!(
-            "<!DOCTYPE html><html><head><title>SONAGI LAB</title></head><body><main><ul><li>Fix Error 1033 startup issue</li>{}</ul></main></body></html>",
+            "<!DOCTYPE html><html><head><title>SONAGI LAB</title></head><body><main><ul><li>Fix Cloudflare Error 1033 startup issue</li><li>Document Cloudflare Tunnel error handling</li>{}</ul></main></body></html>",
             "<li>Regular task</li>".repeat(20)
         );
         let ok = evaluate_http_probe(
@@ -1799,6 +1869,20 @@ mod tests {
             &dashboard_with_task,
         );
         assert!(ok.healthy);
+
+        // The same loose body text served by Cloudflare itself is still rejected.
+        let cf_served = evaluate_http_probe(
+            LAB_WIDGET_URL,
+            200,
+            Some("text/html; charset=utf-8"),
+            Some("cloudflare"),
+            &dashboard_with_task,
+        );
+        assert!(!cf_served.healthy);
+        assert_eq!(
+            cf_served.failure_kind,
+            Some(ProbeFailureKind::CloudflareTunnelError)
+        );
 
         // Generic third-party custom HTTPS dashboard without server header also passes.
         let custom = evaluate_http_probe(
@@ -1855,6 +1939,7 @@ mod tests {
     fn error_page_title_and_webview_error_url_detection() {
         for err_title in [
             DOM_CLOUDFLARE_ERROR_SENTINEL,
+            DOM_NETERROR_SENTINEL,
             "Cloudflare Tunnel error | lab.sonagi.space | 1033",
             "Argo Tunnel error",
             "Error 1033",
@@ -1870,6 +1955,61 @@ mod tests {
                 "{err_title} should be detected as error page title"
             );
         }
+
+        // Verify assess_error_page_title preserves distinct failure kinds/messages
+        // instead of mislabeling 502/503/504 or built-in neterror as Cloudflare 1033.
+        let neterr = assess_error_page_title(LAB_WIDGET_URL, DOM_NETERROR_SENTINEL)
+            .expect("neterror sentinel assessed");
+        assert_eq!(
+            neterr.failure_kind,
+            Some(ProbeFailureKind::ConnectionFailed)
+        );
+        assert_eq!(neterr.status_code, None);
+        assert!(!neterr.detail.contains("1033"));
+
+        let err_502 = assess_error_page_title("https://dashboard.example.com/", "502 Bad Gateway")
+            .expect("502 title assessed");
+        assert_eq!(err_502.failure_kind, Some(ProbeFailureKind::ServerError));
+        assert_eq!(err_502.status_code, Some(502));
+        assert_eq!(err_502.headline, "대시보드 연결 대기 중...");
+        assert!(err_502.detail.contains("502"));
+        assert!(!err_502.detail.contains("1033"));
+
+        let err_503 =
+            assess_error_page_title(LAB_WIDGET_URL, "503 Service Temporarily Unavailable")
+                .expect("503 title assessed");
+        assert_eq!(err_503.failure_kind, Some(ProbeFailureKind::ServerError));
+        assert_eq!(err_503.status_code, Some(503));
+        assert!(!err_503.detail.contains("1033"));
+
+        let err_504 = assess_error_page_title(LAB_WIDGET_URL, "504 Gateway Time-out")
+            .expect("504 title assessed");
+        assert_eq!(err_504.failure_kind, Some(ProbeFailureKind::ServerError));
+        assert_eq!(err_504.status_code, Some(504));
+        assert!(!err_504.detail.contains("1033"));
+
+        let err_522 = assess_error_page_title(
+            LAB_WIDGET_URL,
+            "lab.sonagi.space | 522: Connection timed out",
+        )
+        .expect("522 title assessed");
+        assert_eq!(
+            err_522.failure_kind,
+            Some(ProbeFailureKind::CloudflareTunnelError)
+        );
+        assert_eq!(err_522.status_code, Some(522));
+
+        let err_1033 = assess_error_page_title(
+            LAB_WIDGET_URL,
+            "Cloudflare Tunnel error | lab.sonagi.space | 1033",
+        )
+        .expect("1033 title assessed");
+        assert_eq!(
+            err_1033.failure_kind,
+            Some(ProbeFailureKind::CloudflareTunnelError)
+        );
+        assert_eq!(err_1033.status_code, Some(530));
+        assert!(err_1033.detail.contains("1033"));
 
         for normal_title in [
             "",
@@ -1906,5 +2046,51 @@ mod tests {
         assert!(is_local_fallback_page("tauri://localhost/fallback.html"));
         assert!(!is_local_fallback_page(local_index_url()));
         assert!(!is_local_fallback_page(LAB_WIDGET_URL));
+    }
+
+    #[test]
+    fn probe_http_200_dashboard_mentioning_cloudflare_error_1033_passes() {
+        let html = r#"<!DOCTYPE html>
+<html lang="ko">
+<head><title>SONAGI LAB — Ops Tracker</title></head>
+<body>
+  <main>
+    <h1>Tasks</h1>
+    <ul>
+      <li>Fix Cloudflare Error 1033 on Windows boot</li>
+      <li>Verify Cloudflare Tunnel error auto-recovery after sleep</li>
+      <li>Check ray id logging in nginx</li>
+    </ul>
+  </main>
+</body>
+</html>"#;
+        let result = evaluate_http_probe(
+            LAB_WIDGET_URL,
+            200,
+            Some("text/html; charset=utf-8"),
+            Some("openresty"),
+            html,
+        );
+        assert!(
+            result.healthy,
+            "non-Cloudflare HTTP 200 dashboard mentioning Cloudflare Error 1033 must pass"
+        );
+        assert_eq!(result.status_code, Some(200));
+        assert_eq!(result.failure_kind, None);
+
+        // Strict DOM/title markers still trigger rejection on HTTP 200 regardless of Server header.
+        let strict_dom = r#"<!DOCTYPE html><html><head><title>Error</title></head><body><div id="cf-error-details">Error 1033</div></body></html>"#;
+        let rejected = evaluate_http_probe(
+            LAB_WIDGET_URL,
+            200,
+            Some("text/html; charset=utf-8"),
+            Some("openresty"),
+            strict_dom,
+        );
+        assert!(!rejected.healthy);
+        assert_eq!(
+            rejected.failure_kind,
+            Some(ProbeFailureKind::CloudflareTunnelError)
+        );
     }
 }

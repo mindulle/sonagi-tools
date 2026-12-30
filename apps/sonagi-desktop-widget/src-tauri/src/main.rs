@@ -30,10 +30,23 @@ const RESUME_DEBOUNCE: Duration = Duration::from_secs(3);
 const RESUME_FOLLOWUP_DELAY: Duration = Duration::from_millis(2500);
 
 /// Read-only DOM check run on remote page loads to detect when WebView2 itself
-/// landed on a Cloudflare Error 1033 / Tunnel error page (for example via a
-/// stale Chromium HostResolver entry), without exposing any IPC to remote pages.
+/// landed on a Cloudflare Error 1033 / Tunnel error page OR Windows WebView2's
+/// built-in Chromium/Edge network error DOM (for example via a stale Chromium
+/// HostResolver entry or failed navigation whose URL stays on the target HTTPS
+/// origin), without exposing any IPC to remote pages.
 const DOM_ERROR_DETECTOR_JS: &str = r#"(function(){
   try {
+    var docUrl = String(document.URL || "").toLowerCase();
+    var isBuiltInNetError = Boolean(
+      document.getElementById("main-frame-error") ||
+      (document.body && document.body.classList && document.body.classList.contains("neterror")) ||
+      docUrl.indexOf("chrome-error://") === 0 ||
+      docUrl.indexOf("edge-error://") === 0
+    );
+    if (isBuiltInNetError) {
+      document.title = "__SONAGI_NETERROR__";
+      return;
+    }
     var title = (document.title || "").toLowerCase();
     var bodyText = ((document.body && document.body.innerText) || "").trim();
     var lowerText = bodyText.slice(0, 512).toLowerCase();
@@ -48,18 +61,15 @@ const DOM_ERROR_DETECTOR_JS: &str = r#"(function(){
       lowerText.indexOf("cloudflare tunnel error") !== -1 ||
       lowerText.indexOf("argo tunnel error") !== -1
     );
-    var isErrorTitle = (
+    var isCfErrorTitle = (
       title.indexOf("cloudflare tunnel error") !== -1 ||
       title.indexOf("argo tunnel error") !== -1 ||
       title.indexOf("error code: 1033") !== -1 ||
       title.indexOf("error 1033") !== -1 ||
       (title.indexOf("1033") !== -1 && title.indexOf("cloudflare") !== -1) ||
-      title.indexOf("| 530:") !== -1 ||
-      title.indexOf("502 bad gateway") !== -1 ||
-      title.indexOf("503 service") !== -1 ||
-      title.indexOf("504 gateway") !== -1
+      title.indexOf("| 530:") !== -1
     );
-    if (hasCfDom || isShortCf1033 || isErrorTitle) {
+    if (hasCfDom || isShortCf1033 || isCfErrorTitle) {
       document.title = "__SONAGI_CLOUDFLARE_ERROR__";
     }
   } catch (_) {}
@@ -262,15 +272,17 @@ async fn set_dashboard_url(
     }
 
     let assessment = probe_url_health(&normalized).await;
-    if assessment.healthy {
-        navigate_or_reload_on_main(&app, normalized.clone());
-    } else {
-        start_recovery(
-            &app,
-            normalized.clone(),
-            Some(assessment.clone()),
-            Some(Duration::from_millis(core::INITIAL_RETRY_DELAY_MS)),
-        );
+    if configured_custom_url(&app).as_deref() == Some(normalized.as_str()) {
+        if assessment.healthy {
+            navigate_or_reload_on_main(&app, normalized.clone());
+        } else {
+            start_recovery(
+                &app,
+                normalized.clone(),
+                Some(assessment.clone()),
+                Some(Duration::from_millis(core::INITIAL_RETRY_DELAY_MS)),
+            );
+        }
     }
 
     Ok(ConnectOutcome {
@@ -520,9 +532,6 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             let _ = webview_window.eval(DOM_ERROR_DETECTOR_JS);
         })
         .on_document_title_changed(move |webview_window, title| {
-            if !core::is_error_page_title(&title) {
-                return;
-            }
             if let Ok(current) = webview_window.url() {
                 if core::is_trusted_local_origin(current.as_str()) {
                     return;
@@ -531,10 +540,9 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             let Some(custom_url) = configured_custom_url(&title_app) else {
                 return;
             };
-            let assessment = ProbeAssessment::cloudflare_tunnel_error(
-                Some(530),
-                "Cloudflare Tunnel 오류 (HTTP 530 / Error 1033) 감지 — Tailscale DNS 연결 대기 중",
-            );
+            let Some(assessment) = core::assess_error_page_title(&custom_url, &title) else {
+                return;
+            };
             ensure_recovery_started(
                 &title_app,
                 custom_url,
@@ -620,6 +628,27 @@ fn current_main_url(app: &AppHandle) -> Option<String> {
     app.get_webview_window(MAIN_WINDOW_LABEL)
         .and_then(|window| window.url().ok())
         .map(|url| url.to_string())
+}
+
+/// Verify that a completed background probe still targets the currently
+/// configured dashboard URL and that the user has not switched into Local Mode
+/// (or, when `allow_fallback_page` is false, already entered fallback recovery).
+fn probe_target_still_current(
+    app: &AppHandle,
+    target_url: &str,
+    allow_fallback_page: bool,
+) -> bool {
+    if configured_custom_url(app).as_deref() != Some(target_url) {
+        return false;
+    }
+    let now_url = current_main_url(app).unwrap_or_default();
+    if core::is_local_index_page(&now_url) {
+        return false;
+    }
+    if !allow_fallback_page && core::is_local_fallback_page(&now_url) {
+        return false;
+    }
+    true
 }
 
 fn emit_recovery_snapshot(app: &AppHandle, snapshot: &RecoverySnapshot) {
@@ -746,17 +775,25 @@ fn wake_or_start_recovery(app: &AppHandle, target_url: String) -> RecoverySnapsh
         current.active && current.target_url.as_deref() == Some(target_url.as_str());
 
     if matches_target {
-        if let Ok(tx_slot) = recovery.wake_tx.lock() {
-            if let Some(ref tx) = *tx_slot {
-                if tx.send(RecoveryCommand::RetryNow).is_ok() {
-                    let mut next = current;
-                    next.probing = true;
-                    next.next_retry_ms = 0;
-                    next.detail = "지금 다시 연결을 확인하고 있습니다...".to_string();
-                    recovery.update_and_emit(app, next.clone());
-                    return next;
-                }
-            }
+        // Release the wake_tx lock before emitting status updates to avoid
+        // holding a Mutex across COM/WebView2 calls.
+        let woke = recovery
+            .wake_tx
+            .lock()
+            .ok()
+            .and_then(|tx_slot| {
+                tx_slot
+                    .as_ref()
+                    .map(|tx| tx.send(RecoveryCommand::RetryNow).is_ok())
+            })
+            .unwrap_or(false);
+        if woke {
+            let mut next = current;
+            next.probing = true;
+            next.next_retry_ms = 0;
+            next.detail = "지금 다시 연결을 확인하고 있습니다...".to_string();
+            recovery.update_and_emit(app, next.clone());
+            return next;
         }
     }
 
@@ -893,7 +930,40 @@ fn start_recovery(
                             *tx_slot = None;
                         }
                     }
-                    navigate_or_reload_on_main(&handle, target_url);
+                    // Re-verify generation, configured URL, and non-Local-Mode state
+                    // on the main thread right before navigating so a concurrent
+                    // open_local_mode / URL change can never be overwritten.
+                    let nav_recovery = Arc::clone(&recovery);
+                    let nav_handle = handle.clone();
+                    let nav_target = target_url.clone();
+                    let _ = handle.run_on_main_thread(move || {
+                        if nav_recovery.generation.load(Ordering::SeqCst) != my_gen {
+                            return;
+                        }
+                        if configured_custom_url(&nav_handle).as_deref()
+                            != Some(nav_target.as_str())
+                        {
+                            return;
+                        }
+                        if let Some(window) = nav_handle.get_webview_window(MAIN_WINDOW_LABEL) {
+                            if window
+                                .url()
+                                .ok()
+                                .is_some_and(|u| core::is_local_index_page(u.as_str()))
+                            {
+                                return;
+                            }
+                            if let Ok(url) = nav_target.parse::<url::Url>() {
+                                let same_url =
+                                    window.url().ok().is_some_and(|current| current == url);
+                                if same_url {
+                                    let _ = window.reload();
+                                } else {
+                                    let _ = window.navigate(url);
+                                }
+                            }
+                        }
+                    });
                     break;
                 }
 
@@ -958,23 +1028,27 @@ fn handle_system_resume(app: AppHandle) {
         .name("sonagi-widget-wake-check".to_string())
         .spawn(move || {
             let first = tauri::async_runtime::block_on(probe_url_health(&custom_url));
+            if !probe_target_still_current(&handle, &custom_url, true) {
+                return;
+            }
             if !first.healthy {
-                let now_url = current_main_url(&handle).unwrap_or_default();
-                if !core::is_local_index_page(&now_url) {
-                    start_recovery(
-                        &handle,
-                        custom_url,
-                        Some(first),
-                        Some(Duration::from_millis(core::INITIAL_RETRY_DELAY_MS)),
-                    );
-                }
+                ensure_recovery_started(
+                    &handle,
+                    custom_url,
+                    first,
+                    Some(Duration::from_millis(core::INITIAL_RETRY_DELAY_MS)),
+                );
                 return;
             }
 
             // Also inspect the currently rendered DOM in case WebView2 landed on
-            // Cloudflare Error 1033 before or during sleep.
+            // Cloudflare Error 1033 or a built-in neterror page before or during sleep.
             let eval_handle = handle.clone();
+            let eval_target = custom_url.clone();
             let _ = handle.run_on_main_thread(move || {
+                if configured_custom_url(&eval_handle).as_deref() != Some(eval_target.as_str()) {
+                    return;
+                }
                 if let Some(window) = eval_handle.get_webview_window(MAIN_WINDOW_LABEL) {
                     if let Ok(url) = window.url() {
                         if !core::is_trusted_local_origin(url.as_str()) {
@@ -985,16 +1059,18 @@ fn handle_system_resume(app: AppHandle) {
             });
 
             std::thread::sleep(RESUME_FOLLOWUP_DELAY);
-            let now_url = current_main_url(&handle).unwrap_or_default();
-            if core::is_local_index_page(&now_url) || core::is_local_fallback_page(&now_url) {
+            if !probe_target_still_current(&handle, &custom_url, false) {
                 return;
             }
             let second = tauri::async_runtime::block_on(probe_url_health(&custom_url));
+            if !probe_target_still_current(&handle, &custom_url, false) {
+                return;
+            }
             if !second.healthy {
-                start_recovery(
+                ensure_recovery_started(
                     &handle,
                     custom_url,
-                    Some(second),
+                    second,
                     Some(Duration::from_millis(core::INITIAL_RETRY_DELAY_MS)),
                 );
             }
@@ -1271,17 +1347,47 @@ fn refresh_widget(app: &AppHandle) {
         return;
     };
 
+    let current_url = current_main_url(app).unwrap_or_default();
+    if core::is_local_index_page(&current_url) {
+        stop_recovery(app);
+        navigate_or_reload_on_main(app, core::local_index_url().to_string());
+        return;
+    }
+    if core::is_local_fallback_page(&current_url) {
+        let _ = wake_or_start_recovery(app, custom_url);
+        return;
+    }
+
     let handle = app.clone();
     std::thread::spawn(move || {
         let assessment = tauri::async_runtime::block_on(probe_url_health(&custom_url));
+        if !probe_target_still_current(&handle, &custom_url, true) {
+            return;
+        }
         if assessment.healthy {
             stop_recovery(&handle);
-            navigate_or_reload_on_main(&handle, custom_url);
+            let nav_handle = handle.clone();
+            let nav_target = custom_url.clone();
+            let _ = handle.run_on_main_thread(move || {
+                if !probe_target_still_current(&nav_handle, &nav_target, true) {
+                    return;
+                }
+                if let Some(window) = nav_handle.get_webview_window(MAIN_WINDOW_LABEL) {
+                    if let Ok(url) = nav_target.parse::<url::Url>() {
+                        let same_url = window.url().ok().is_some_and(|current| current == url);
+                        if same_url {
+                            let _ = window.reload();
+                        } else {
+                            let _ = window.navigate(url);
+                        }
+                    }
+                }
+            });
         } else {
-            start_recovery(
+            ensure_recovery_started(
                 &handle,
                 custom_url,
-                Some(assessment),
+                assessment,
                 Some(Duration::from_millis(core::INITIAL_RETRY_DELAY_MS)),
             );
         }
