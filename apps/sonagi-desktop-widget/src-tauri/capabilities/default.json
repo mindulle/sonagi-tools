@@ -1,11 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Allow frameless header dragging on the built-in local widget and offline fallback pages",
+  "description": "Allow frameless header dragging and local status events on the built-in local widget and waiting pages",
   "windows": ["main"],
   "local": true,
   "permissions": [
     "core:window:allow-start-dragging",
-    "core:window:allow-internal-toggle-maximize"
+    "core:window:allow-internal-toggle-maximize",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
   ]
 }
