@@ -43,12 +43,13 @@ Microsoft Store 외 경로에서 받은 서명되지 않은 로컬 빌드는 Win
 - **빠른 할 일**: 추가/완료 토글/삭제/완료 항목 정리를 지원하며 WebView2 `localStorage`에만 저장됩니다. (`innerHTML` 미사용)
 - **웹 대시보드 연결**: `https://` URL만 허용(예: `https://lab.sonagi.space/?widget=1`)하며 `http://`, `javascript:`, `file:`, `data:` 등은 거부합니다.
 
-### 2. 커스텀 HTTPS 대시보드 모드 + 오프라인 폴백
+### 2. 커스텀 HTTPS 대시보드 모드 + 자동 복구 대기 화면
 
-- `custom_url`이 저장되어 있으면 다음 실행부터 해당 HTTPS URL로 자동 연결을 시도합니다.
-- 연결에 실패하면(예: Tailscale OFF) 내장 오프라인 안내 화면(`ui/fallback.html`)으로 전환되며 다음 두 버튼을 제공합니다.
-  - `다시 연결` — 저장된 URL에 다시 연결을 시도합니다.
-  - `로컬 모드로 전환 (URL 변경)` — 저장된 URL은 지우지 않고 로컬 화면으로 돌아가 URL 입력창에 미리 채워 둡니다.
+- `custom_url`이 저장되어 있으면 시작 시 내장 대기 화면(`ui/fallback.html`)을 먼저 열고, Rust 측에서 새 HTTP 클라이언트(keep-alive 미사용, 캐시 우회)로 대상 URL의 실제 `HTTP 200` + 정상 HTML 응답(Cloudflare Tunnel `HTTP 530 / Error 1033`, `5xx`, 비HTML 응답 제외)을 검증한 뒤 WebView로 전환합니다.
+- 부팅 직후 Tailscale Split DNS가 아직 활성화되지 않았거나 절전 모드 해제(`WM_POWERBROADCAST`) 직후 일시적으로 연결이 끊긴 경우, 에러 페이지에 멈추지 않고 `Tailscale 연결 대기 중...` 화면에서 2초 → 3초 → 최대 5초 간격으로 영구히 자동 재시도하여 정상화되는 즉시 위젯을 로드합니다.
+- 대기 화면에서는 다음 두 버튼을 제공합니다.
+  - `지금 다시 시도` — 백오프를 초기화하고 즉시 연결을 다시 확인합니다.
+  - `로컬 모드로 전환 (URL 변경)` — 자동 재시도를 중단하고 저장된 URL을 유지한 채 로컬 화면으로 돌아갑니다.
 
 ## 트레이 메뉴
 
@@ -76,7 +77,7 @@ Microsoft Store 외 경로에서 받은 서명되지 않은 로컬 빌드는 Win
 
 ## 보안
 
-- **로컬 전용 IPC 가드**: 노출되는 Tauri IPC 명령은 `get_widget_config`, `set_dashboard_url`, `open_local_mode`, `retry_dashboard_url` 4개로 최소화되어 있으며, 모든 명령은 호출 WebView의 출처가 `tauri://localhost` 또는 `http(s)://tauri.localhost` 내장 페이지인지 검증합니다.
+- **로컬 전용 IPC 가드**: 노출되는 Tauri IPC 명령은 `get_widget_config`, `get_recovery_status`, `set_dashboard_url`, `open_local_mode`, `retry_dashboard_url` 5개로 최소화되어 있으며, 모든 명령은 호출 WebView의 출처가 `tauri://localhost` 또는 `http(s)://tauri.localhost` 내장 페이지인지 검증합니다.
 - **Tauri Capability 분리**: `capabilities/default.json`은 `local: true`만 허용하고, `capabilities/remote.json`은 `https://lab.sonagi.space/*`에 대해 헤더 드래그(`core:window:allow-start-dragging`, `core:window:allow-internal-toggle-maximize`)만 부여합니다.
 - **엄격한 URL/탐색 정책**: WebView 내 탐색은 내장 로컬 페이지(`index.html`, `fallback.html`), `https://lab.sonagi.space`, 그리고 사용자가 저장한 `custom_url`과 동일한 `https://` 출처만 허용합니다. 다른 `https://` 링크는 시스템 기본 브라우저로 열며 `http://`, `javascript:`, `file:`, `data:`는 항상 거부합니다.
 - **CSP / XSS 방지**: `script-src 'self'`로 인라인 스크립트를 차단하며, 모든 로컬 UI는 외부 CDN·컬러 이모지·`innerHTML` 없이 작성되어 있습니다.

@@ -21,21 +21,47 @@ use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, PostMessageW, SetWindowLongPtrW,
     SetWindowPos, ShowWindow, GWL_EXSTYLE, GWL_WNDPROC, HTCAPTION, HWND_BOTTOM, HWND_TOPMOST,
+    PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMECRITICAL, PBT_APMRESUMESTANDBY, PBT_APMRESUMESUSPEND,
     SIZE_MINIMIZED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_RESTORE,
-    SW_SHOWNORMAL, WINDOWPOS, WM_APP, WM_NCLBUTTONDOWN, WM_SIZE, WM_WINDOWPOSCHANGING, WNDPROC,
-    WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    SW_SHOWNORMAL, WINDOWPOS, WM_APP, WM_NCLBUTTONDOWN, WM_POWERBROADCAST, WM_SIZE,
+    WM_WINDOWPOSCHANGING, WNDPROC, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
 const WM_APP_RESTORE: u32 = WM_APP + 1;
+const WM_APP_POWER_RESUME: u32 = WM_APP + 2;
+
+type ResumeCallback = Box<dyn Fn() + Send + Sync>;
 
 static PINNED_TO_DESKTOP: AtomicBool = AtomicBool::new(true);
 static ALWAYS_ON_TOP: AtomicBool = AtomicBool::new(false);
 static LOCKED: AtomicBool = AtomicBool::new(false);
 
 static PREVIOUS_PROCS: OnceLock<Mutex<HashMap<usize, WNDPROC>>> = OnceLock::new();
+static RESUME_HANDLER: OnceLock<Mutex<Option<ResumeCallback>>> = OnceLock::new();
 
 fn previous_procs() -> &'static Mutex<HashMap<usize, WNDPROC>> {
     PREVIOUS_PROCS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn resume_handler() -> &'static Mutex<Option<ResumeCallback>> {
+    RESUME_HANDLER.get_or_init(|| Mutex::new(None))
+}
+
+/// Register a non-blocking callback invoked when Windows wakes from sleep/standby.
+pub fn set_resume_handler<F: Fn() + Send + Sync + 'static>(handler: F) {
+    if let Ok(mut slot) = resume_handler().lock() {
+        *slot = Some(Box::new(handler));
+    }
+}
+
+fn is_power_resume_event(wparam: WPARAM) -> bool {
+    matches!(
+        wparam as u32,
+        PBT_APMRESUMEAUTOMATIC
+            | PBT_APMRESUMESUSPEND
+            | PBT_APMRESUMESTANDBY
+            | PBT_APMRESUMECRITICAL
+    )
 }
 
 /// Return `true` when the current process runs with MSIX/AppX package identity.
@@ -183,6 +209,19 @@ unsafe extern "system" fn widget_wndproc(
                         0,
                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
                     );
+                }
+            }
+            return 0;
+        }
+        WM_POWERBROADCAST if is_power_resume_event(wparam) => {
+            // Defer recovery trigger out of WM_POWERBROADCAST so Windows power
+            // notifications return immediately without blocking the message loop.
+            let _ = PostMessageW(hwnd, WM_APP_POWER_RESUME, 0, 0);
+        }
+        WM_APP_POWER_RESUME => {
+            if let Ok(slot) = resume_handler().lock() {
+                if let Some(ref handler) = *slot {
+                    handler();
                 }
             }
             return 0;

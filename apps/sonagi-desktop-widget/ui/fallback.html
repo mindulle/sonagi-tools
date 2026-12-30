@@ -4,19 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" href="data:,">
-<title>Sonagi Desktop Widget — 오프라인</title>
+<title>Sonagi Desktop Widget — 연결 대기</title>
 <style>
 :root {
   --bg: #111318;
   --card: #181B22;
   --surface-subtle: #1E222B;
-  --ink: #F4F2EC;
-  --ink-secondary: #B8B4A8;
-  --ink-muted: #7E8494;
+  --ink: #F5F0E6;
+  --ink-secondary: #C4BEB2;
+  --ink-muted: #848A9A;
   --border: #2A2F3A;
   --border-strong: #3A4150;
-  --accent: #EAB308;
-  --accent-hover: #FACC15;
+  --accent: #FFC852;
+  --accent-hover: #FFD475;
+  --accent-soft: rgba(255, 200, 82, 0.14);
   --danger: #F87171;
   --font-sans: "Pretendard Variable", "Pretendard", "Segoe UI", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -64,15 +65,33 @@ html, body {
   letter-spacing: 0.12em;
   line-height: 1;
 }
-.offline-tag {
-  padding: 2px 6px;
+.waiting-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 7px;
   border: 1px solid var(--border-strong);
   border-radius: 4px;
+  background: var(--accent-soft);
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: var(--ink-muted);
+  color: var(--accent);
+}
+.pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  animation: sonagi-pulse 1.8s ease-in-out infinite;
+}
+@keyframes sonagi-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.82); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pulse-dot { animation: none; }
 }
 .main {
   display: flex;
@@ -107,12 +126,44 @@ html, body {
   font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.02em;
+  color: var(--ink);
 }
 .desc {
-  margin: 0 0 18px;
+  margin: 0 0 16px;
   font-size: 13px;
   line-height: 1.55;
   color: var(--ink-secondary);
+}
+.telemetry {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  text-align: left;
+}
+.attempt-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.status {
+  margin: 0;
+  min-height: 18px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+.status.is-error {
+  color: var(--danger);
 }
 .actions {
   display: flex;
@@ -158,17 +209,8 @@ html, body {
 .btn-secondary:hover:not(:disabled) {
   border-color: var(--accent);
 }
-.status {
-  margin: 12px 0 0;
-  min-height: 18px;
-  font-size: 12px;
-  color: var(--ink-secondary);
-}
-.status.is-error {
-  color: var(--danger);
-}
 .hint {
-  margin: 10px 0 0;
+  margin: 14px 0 0;
   padding-top: 10px;
   border-top: 1px solid var(--border);
   font-family: var(--font-mono);
@@ -183,31 +225,40 @@ html, body {
 <header class="topbar" data-tauri-drag-region>
   <div class="brand" data-tauri-drag-region>
     <svg class="brand-seed" width="15" height="15" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-      <path d="M 6 15 A 10 10 0 0 1 26 15" stroke="#F4F2EC" stroke-width="2" stroke-linecap="round"/>
-      <line x1="16" y1="8" x2="16" y2="23" stroke="#F4F2EC" stroke-width="2" stroke-linecap="round"/>
+      <path d="M 6 15 A 10 10 0 0 1 26 15" stroke="#F5F0E6" stroke-width="2" stroke-linecap="round"/>
+      <line x1="16" y1="8" x2="16" y2="23" stroke="#F5F0E6" stroke-width="2" stroke-linecap="round"/>
       <circle cx="16" cy="24" r="3" fill="currentColor"/>
     </svg>
     <span class="wordmark" data-tauri-drag-region>SONAGI WIDGET</span>
   </div>
-  <span class="offline-tag">OFFLINE</span>
+  <span class="waiting-tag" id="waiting-badge">
+    <span class="pulse-dot" aria-hidden="true"></span>
+    <span id="waiting-badge-text">WAITING</span>
+  </span>
 </header>
 <main class="main">
   <section class="panel" aria-labelledby="fallback-title">
     <span class="seed" aria-hidden="true">
       <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
-        <path d="M 6 15 A 10 10 0 0 1 26 15" stroke="#F4F2EC" stroke-width="2" stroke-linecap="round"/>
-        <path d="M 10 14 A 6 6 0 0 1 22 14" stroke="#F4F2EC" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="1.5 2.5" opacity="0.6"/>
-        <line x1="16" y1="8" x2="16" y2="23" stroke="#F4F2EC" stroke-width="2" stroke-linecap="round"/>
+        <path d="M 6 15 A 10 10 0 0 1 26 15" stroke="#F5F0E6" stroke-width="2" stroke-linecap="round"/>
+        <path d="M 10 14 A 6 6 0 0 1 22 14" stroke="#F5F0E6" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="1.5 2.5" opacity="0.6"/>
+        <line x1="16" y1="8" x2="16" y2="23" stroke="#F5F0E6" stroke-width="2" stroke-linecap="round"/>
         <circle cx="16" cy="24" r="3" fill="currentColor"/>
       </svg>
     </span>
-    <h1 class="title" id="fallback-title">대시보드에 연결하지 못했습니다</h1>
-    <p class="desc">네트워크 또는 VPN(Tailscale) 연결 상태를 확인한 뒤 다시 시도하거나, 로컬 모드로 전환해 URL을 변경하세요.</p>
+    <h1 class="title" id="fallback-title">Tailscale 연결 대기 중...</h1>
+    <p class="desc" id="fallback-desc">연결이 정상화되면 자동으로 위젯 화면으로 전환됩니다.</p>
+    <div class="telemetry" role="status" aria-live="polite">
+      <div class="attempt-meta">
+        <span id="attempt-counter">시도 #1</span>
+        <span id="retry-countdown">연결 확인 중...</span>
+      </div>
+      <p class="status" id="fallback-status">대시보드 응답을 확인하고 있습니다...</p>
+    </div>
     <div class="actions">
-      <button class="btn btn-primary" id="retry-btn" type="button">다시 연결</button>
+      <button class="btn btn-primary" id="retry-btn" type="button">지금 다시 시도</button>
       <button class="btn btn-secondary" id="local-mode-btn" type="button">로컬 모드로 전환 (URL 변경)</button>
     </div>
-    <p class="status" id="fallback-status" role="status" aria-live="polite"></p>
     <p class="hint" id="saved-url-hint">저장된 대시보드 확인 중...</p>
   </section>
 </main>
