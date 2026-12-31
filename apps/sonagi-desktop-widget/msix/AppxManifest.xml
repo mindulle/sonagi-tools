@@ -9,7 +9,7 @@
   <Identity
     Name="MindulleStudio.SonagiDesktopWidget"
     Publisher="CN=709222DB-D503-41EE-8284-D8796D091F2D"
-    Version="0.2.0.0"
+    Version="0.2.1.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
