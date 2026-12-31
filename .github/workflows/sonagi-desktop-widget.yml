@@ -57,7 +57,7 @@ jobs:
           if ($manifest.Package.Identity.Publisher -ne 'CN=709222DB-D503-41EE-8284-D8796D091F2D') {
             throw "Unexpected Identity Publisher: $($manifest.Package.Identity.Publisher)"
           }
-          if ($manifest.Package.Identity.Version -ne '0.2.0.0') {
+          if ($manifest.Package.Identity.Version -ne '0.2.1.0') {
             throw "Unexpected Identity Version: $($manifest.Package.Identity.Version)"
           }
           pwsh -File apps/sonagi-desktop-widget/msix/pack-msix.ps1
@@ -69,7 +69,7 @@ jobs:
           path: |
             apps/sonagi-desktop-widget/src-tauri/target/release/sonagi-desktop-widget.exe
             apps/sonagi-desktop-widget/src-tauri/target/release/bundle/nsis/*.exe
-            apps/sonagi-desktop-widget/msix/out/sonagi-desktop-widget-0.2.0.0-x64.msix
+            apps/sonagi-desktop-widget/msix/out/sonagi-desktop-widget-0.2.1.0-x64.msix
             apps/sonagi-desktop-widget/msix/store-listing/app-icon-300x300.png
           if-no-files-found: error
           retention-days: 14

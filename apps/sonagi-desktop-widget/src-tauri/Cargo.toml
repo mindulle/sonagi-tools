@@ -1,6 +1,6 @@
 [package]
 name = "sonagi-desktop-widget"
-version = "0.2.0"
+version = "0.2.1"
 description = "Lightweight Windows desktop widget for quick tasks and custom HTTPS dashboards"
 authors = ["mindulle"]
 license = "MIT"
