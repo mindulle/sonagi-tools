@@ -5,7 +5,8 @@ mod windows;
 
 use serde::Serialize;
 use sonagi_desktop_widget::core::{
-    self, NavigationDecision, ProbeAssessment, ProbeFailureKind, WidgetState, WorkArea,
+    self, NavigationDecision, NotificationRateLimiter, ProbeAssessment, ProbeFailureKind,
+    WidgetState, WorkArea,
 };
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -18,6 +19,7 @@ use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, RunEvent, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, Window, WindowEvent, Wry,
 };
+use tauri_plugin_notification::NotificationExt;
 
 const MAIN_WINDOW_LABEL: &str = "main";
 const TRAY_ID: &str = "sonagi-widget-tray";
@@ -146,6 +148,7 @@ impl RecoveryController {
 struct AppState {
     inner: Mutex<RuntimeState>,
     recovery: Arc<RecoveryController>,
+    reminder_limiter: Mutex<NotificationRateLimiter>,
     state_path: PathBuf,
     exe_path: PathBuf,
     is_packaged_msix: bool,
@@ -185,12 +188,14 @@ fn main() {
                 .open_js_links_on_click(false)
                 .build(),
         )
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             get_widget_config,
             get_recovery_status,
             set_dashboard_url,
             open_local_mode,
             retry_dashboard_url,
+            send_sonagi_reminder,
         ])
         .setup(|app| {
             setup_app(app)?;
@@ -224,6 +229,18 @@ fn require_trusted_local_origin(window: &WebviewWindow) -> Result<(), String> {
         .map_err(|err| format!("failed to inspect webview origin: {err}"))?;
     if !core::is_trusted_local_origin(current.as_str()) {
         return Err("이 명령은 내장 로컬 위젯 화면에서만 사용할 수 있습니다.".to_string());
+    }
+    Ok(())
+}
+
+fn require_trusted_lab_origin(window: &WebviewWindow) -> Result<(), String> {
+    let current = window
+        .url()
+        .map_err(|err| format!("failed to inspect webview origin: {err}"))?;
+    if !core::is_trusted_lab_origin(current.as_str()) {
+        return Err(
+            "reminder notifications are only allowed from https://lab.sonagi.space".to_string(),
+        );
     }
     Ok(())
 }
@@ -320,6 +337,38 @@ fn retry_dashboard_url(app: AppHandle, window: WebviewWindow) -> Result<Recovery
     };
 
     Ok(wake_or_start_recovery(&app, normalized))
+}
+
+#[tauri::command]
+fn send_sonagi_reminder(
+    app: AppHandle,
+    window: WebviewWindow,
+    title: String,
+    body: String,
+) -> Result<(), String> {
+    require_trusted_lab_origin(&window)?;
+    let reminder = core::sanitize_reminder_notification(&title, &body).map_err(str::to_string)?;
+
+    let state = app
+        .try_state::<AppState>()
+        .ok_or_else(|| "앱 상태를 찾을 수 없습니다.".to_string())?;
+    let allowed = state
+        .reminder_limiter
+        .lock()
+        .map_err(|_| "알림 속도 제한기 잠금에 실패했습니다.".to_string())?
+        .check_and_record(Instant::now());
+    if !allowed {
+        return Err("reminder notification rate limit exceeded".to_string());
+    }
+
+    let mut builder = app.notification().builder().title(reminder.title);
+    if !reminder.body.is_empty() {
+        builder = builder.body(reminder.body);
+    }
+    builder
+        .show()
+        .map_err(|err| format!("failed to show notification: {err}"))?;
+    Ok(())
 }
 
 fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
@@ -458,6 +507,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             last_save: Instant::now(),
         }),
         recovery: Arc::new(RecoveryController::new()),
+        reminder_limiter: Mutex::new(NotificationRateLimiter::default()),
         state_path: state_path.clone(),
         exe_path,
         is_packaged_msix: packaged,
