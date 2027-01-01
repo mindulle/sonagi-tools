@@ -1,13 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Allow frameless header dragging and local status events on the built-in local widget and waiting pages",
+  "description": "Allow frameless header dragging, local status events, and local widget management commands on the built-in local widget and waiting pages",
   "windows": ["main"],
   "local": true,
   "permissions": [
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
     "core:event:allow-listen",
-    "core:event:allow-unlisten"
+    "core:event:allow-unlisten",
+    "allow-get-widget-config",
+    "allow-get-recovery-status",
+    "allow-set-dashboard-url",
+    "allow-open-local-mode",
+    "allow-retry-dashboard-url"
   ]
 }

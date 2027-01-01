@@ -4,10 +4,11 @@
 //! quickly on any host.
 
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use url::Url;
 
 pub const LAB_HOST: &str = "lab.sonagi.space";
@@ -31,6 +32,15 @@ pub const MEDIUM_RETRY_DELAY_MS: u64 = 3_000;
 pub const MAX_RETRY_DELAY_MS: u64 = 5_000;
 /// Maximum response body bytes inspected during an HTTP health probe.
 pub const PROBE_BODY_SNIPPET_LIMIT: usize = 16 * 1024;
+
+/// Maximum character count (Unicode scalar values) for a reminder toast title.
+pub const REMINDER_TITLE_MAX_CHARS: usize = 120;
+/// Maximum character count (Unicode scalar values) for a reminder toast body.
+pub const REMINDER_BODY_MAX_CHARS: usize = 300;
+/// Maximum number of reminder notifications allowed per sliding rate-limit window.
+pub const REMINDER_RATE_LIMIT_MAX: usize = 12;
+/// Duration of the sliding rate-limit window for reminder notifications.
+pub const REMINDER_RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 
 pub const STATE_DIR_NAME: &str = "SonagiDesktopWidget";
 pub const STATE_FILE_NAME: &str = "state.json";
@@ -345,6 +355,162 @@ pub fn is_trusted_local_origin(raw: &str) -> bool {
     Url::parse(raw)
         .ok()
         .is_some_and(|url| is_local_app_url(&url))
+}
+
+/// Return `true` only for the strict `https://lab.sonagi.space` origin
+/// (scheme `https`, host `lab.sonagi.space`, default port 443, no credentials).
+/// Used as defense-in-depth to gate the native reminder toast bridge.
+pub fn is_trusted_lab_origin(raw: &str) -> bool {
+    if raw.chars().any(|ch| ch.is_ascii_control()) {
+        return false;
+    }
+    Url::parse(raw).ok().is_some_and(|url| is_lab_url(&url))
+}
+
+/// Sanitized and validated payload for a native reminder toast notification.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReminderNotification {
+    pub title: String,
+    pub body: String,
+}
+
+fn truncate_chars(text: &str, max_chars: usize) -> &str {
+    match text.char_indices().nth(max_chars) {
+        Some((byte_idx, _)) => &text[..byte_idx],
+        None => text,
+    }
+}
+
+/// Sanitize a reminder notification title into a single trimmed line capped at
+/// [`REMINDER_TITLE_MAX_CHARS`] characters.
+pub fn sanitize_reminder_title(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter_map(|ch| match ch {
+            '\r' | '\n' | '\t' => Some(' '),
+            c if c.is_control() => None,
+            c => Some(c),
+        })
+        .collect();
+
+    let mut normalized = String::new();
+    for word in cleaned.split_whitespace() {
+        if !normalized.is_empty() {
+            normalized.push(' ');
+        }
+        normalized.push_str(word);
+    }
+
+    truncate_chars(&normalized, REMINDER_TITLE_MAX_CHARS)
+        .trim_end()
+        .to_string()
+}
+
+/// Sanitize a reminder notification body, normalizing line endings and
+/// whitespace, stripping control characters, and capping at
+/// [`REMINDER_BODY_MAX_CHARS`] characters.
+pub fn sanitize_reminder_body(raw: &str) -> String {
+    let unified = raw.replace("\r\n", "\n").replace('\r', "\n");
+    let mut lines = Vec::new();
+    for raw_line in unified.split('\n') {
+        let cleaned_line: String = raw_line
+            .chars()
+            .filter_map(|ch| match ch {
+                '\t' => Some(' '),
+                c if c.is_control() => None,
+                c => Some(c),
+            })
+            .collect();
+        let mut normalized_line = String::new();
+        for word in cleaned_line.split_whitespace() {
+            if !normalized_line.is_empty() {
+                normalized_line.push(' ');
+            }
+            normalized_line.push_str(word);
+        }
+        if !normalized_line.is_empty() {
+            lines.push(normalized_line);
+        }
+    }
+
+    let joined = lines.join("\n");
+    truncate_chars(&joined, REMINDER_BODY_MAX_CHARS)
+        .trim_end()
+        .to_string()
+}
+
+/// Sanitize and validate reminder toast title/body inputs.
+///
+/// - Strips control characters (`char::is_control`), converting `\r`/`\n`/`\t`
+///   to single spaces in the title and normalizing line endings/whitespace in
+///   the body.
+/// - Trims surrounding whitespace and rejects blank titles.
+/// - Caps `title` to [`REMINDER_TITLE_MAX_CHARS`] (120) chars and `body` to
+///   [`REMINDER_BODY_MAX_CHARS`] (300) chars.
+pub fn sanitize_reminder_notification(
+    title: &str,
+    body: &str,
+) -> Result<ReminderNotification, &'static str> {
+    let clean_title = sanitize_reminder_title(title);
+    if clean_title.is_empty() {
+        return Err("reminder title must not be blank");
+    }
+    let clean_body = sanitize_reminder_body(body);
+    Ok(ReminderNotification {
+        title: clean_title,
+        body: clean_body,
+    })
+}
+
+/// Sliding-window rate limiter preventing toast floods from a misbehaving page.
+#[derive(Debug, Clone)]
+pub struct NotificationRateLimiter {
+    max_events: usize,
+    window: Duration,
+    timestamps: VecDeque<Instant>,
+}
+
+impl NotificationRateLimiter {
+    pub fn new(max_events: usize, window: Duration) -> Self {
+        Self {
+            max_events,
+            window,
+            timestamps: VecDeque::with_capacity(max_events),
+        }
+    }
+
+    /// Record a notification attempt at `now`.
+    /// Returns `true` if allowed, or `false` if the sliding window is full.
+    pub fn check_and_record(&mut self, now: Instant) -> bool {
+        self.prune_expired(now);
+        if self.max_events == 0 || self.timestamps.len() >= self.max_events {
+            return false;
+        }
+        self.timestamps.push_back(now);
+        true
+    }
+
+    /// Remaining capacity within the current sliding window at `now`.
+    pub fn remaining(&mut self, now: Instant) -> usize {
+        self.prune_expired(now);
+        self.max_events.saturating_sub(self.timestamps.len())
+    }
+
+    fn prune_expired(&mut self, now: Instant) {
+        while let Some(&oldest) = self.timestamps.front() {
+            if now.saturating_duration_since(oldest) >= self.window {
+                self.timestamps.pop_front();
+            } else {
+                break;
+            }
+        }
+    }
+}
+
+impl Default for NotificationRateLimiter {
+    fn default() -> Self {
+        Self::new(REMINDER_RATE_LIMIT_MAX, REMINDER_RATE_LIMIT_WINDOW)
+    }
 }
 
 /// Return `true` if `raw` points to the built-in local widget mode (`index.html` or `/`).
@@ -2092,5 +2258,149 @@ mod tests {
             rejected.failure_kind,
             Some(ProbeFailureKind::CloudflareTunnelError)
         );
+    }
+
+    #[test]
+    fn trusted_lab_origin_guard_allows_only_strict_https_lab_origin() {
+        for allowed in [
+            LAB_HOME_URL,
+            LAB_WIDGET_URL,
+            "https://lab.sonagi.space/cockpit?tab=reminders",
+            "https://lab.sonagi.space:443/?widget=1",
+            "https://LAB.SONAGI.SPACE/?widget=1",
+        ] {
+            assert!(
+                is_trusted_lab_origin(allowed),
+                "{allowed} must be trusted lab origin"
+            );
+        }
+
+        for rejected in [
+            "",
+            "not a url",
+            "http://lab.sonagi.space",
+            "http://lab.sonagi.space/?widget=1",
+            "https://evil.com",
+            "https://evil.com/?widget=1",
+            "https://lab.sonagi.space.evil.com",
+            "https://lab.sonagi.space.evil.com/?widget=1",
+            "https://sub.lab.sonagi.space/?widget=1",
+            "https://lab.sonagi.space:8443",
+            "https://lab.sonagi.space:8443/?widget=1",
+            "https://user@lab.sonagi.space/?widget=1",
+            "https://user:pass@lab.sonagi.space/?widget=1",
+            "https://lab.sonagi.space@evil.com/?widget=1",
+            "https://lab.sonagi.space/\n",
+            "http://tauri.localhost/index.html",
+            "tauri://localhost/index.html",
+            "javascript:alert(1)",
+            "file:///C:/Windows/win.ini",
+        ] {
+            assert!(
+                !is_trusted_lab_origin(rejected),
+                "{rejected} must NOT be trusted lab origin"
+            );
+        }
+    }
+
+    #[test]
+    fn reminder_sanitization_strips_controls_normalizes_whitespace_and_rejects_blank_title() {
+        let cleaned = sanitize_reminder_notification(
+            "  회의\r\n\t시작   알림\0\x07\x1b\x7f\u{0085}  ",
+            "  15:00   팀 미팅\t\r\n\r\n  회의실 B\0\x1b  \n\n",
+        )
+        .expect("valid reminder");
+        assert_eq!(cleaned.title, "회의 시작 알림");
+        assert_eq!(cleaned.body, "15:00 팀 미팅\n회의실 B");
+
+        // Empty or whitespace/control-only body is allowed when title is valid.
+        let empty_body = sanitize_reminder_notification("  리마인더  ", " \r\n\t\0 ")
+            .expect("empty body is allowed");
+        assert_eq!(empty_body.title, "리마인더");
+        assert_eq!(empty_body.body, "");
+
+        // Blank / whitespace-only / control-only titles are rejected.
+        for blank in ["", "   ", "\r\n\t", "\0\x07\x1b\x7f\u{0085}\u{009b}"] {
+            assert!(
+                sanitize_reminder_notification(blank, "body").is_err(),
+                "{blank:?} must be rejected as blank title"
+            );
+        }
+    }
+
+    #[test]
+    fn reminder_sanitization_caps_title_and_body_character_lengths() {
+        let ascii_title = "a".repeat(200);
+        let ascii_body = "b".repeat(500);
+        let ascii = sanitize_reminder_notification(&ascii_title, &ascii_body)
+            .expect("ascii payload capped");
+        assert_eq!(ascii.title.chars().count(), REMINDER_TITLE_MAX_CHARS);
+        assert_eq!(ascii.body.chars().count(), REMINDER_BODY_MAX_CHARS);
+
+        // Multi-byte UTF-8 characters (Hangul & emoji) cap cleanly on char boundaries.
+        let unicode_title = format!("{}🔔", "가".repeat(150));
+        let unicode_body = format!("{}💧", "나".repeat(350));
+        let unicode = sanitize_reminder_notification(&unicode_title, &unicode_body)
+            .expect("unicode payload capped");
+        assert_eq!(unicode.title.chars().count(), REMINDER_TITLE_MAX_CHARS);
+        assert_eq!(unicode.body.chars().count(), REMINDER_BODY_MAX_CHARS);
+        assert_eq!(unicode.title, "가".repeat(REMINDER_TITLE_MAX_CHARS));
+        assert_eq!(unicode.body, "나".repeat(REMINDER_BODY_MAX_CHARS));
+
+        // Truncating right on a space trims trailing whitespace cleanly.
+        let boundary_title = format!("{} tail", "x".repeat(REMINDER_TITLE_MAX_CHARS - 1));
+        let boundary_body = format!("{} tail", "y".repeat(REMINDER_BODY_MAX_CHARS - 1));
+        let boundary = sanitize_reminder_notification(&boundary_title, &boundary_body)
+            .expect("boundary payload capped");
+        assert_eq!(boundary.title, "x".repeat(REMINDER_TITLE_MAX_CHARS - 1));
+        assert_eq!(boundary.body, "y".repeat(REMINDER_BODY_MAX_CHARS - 1));
+    }
+
+    #[test]
+    fn reminder_rate_limiter_enforces_sliding_window_and_recovers() {
+        let mut limiter = NotificationRateLimiter::default();
+        let t0 = Instant::now();
+
+        assert_eq!(limiter.remaining(t0), REMINDER_RATE_LIMIT_MAX);
+
+        // First 6 at t0 and next 6 at t0 + 30s fill the 12-per-60s window.
+        for _ in 0..6 {
+            assert!(limiter.check_and_record(t0));
+        }
+        let t30 = t0 + Duration::from_secs(30);
+        assert_eq!(limiter.remaining(t30), 6);
+        for _ in 0..6 {
+            assert!(limiter.check_and_record(t30));
+        }
+        assert_eq!(limiter.remaining(t30), 0);
+
+        // Excess calls inside the window are rejected and do not extend the lockout.
+        let t59 = t0 + Duration::from_secs(59);
+        assert!(!limiter.check_and_record(t59));
+        assert!(!limiter.check_and_record(t59));
+        assert_eq!(limiter.remaining(t59), 0);
+
+        // At t0 + 60s, the first 6 expire while the 6 from t0 + 30s remain active.
+        let t60 = t0 + Duration::from_secs(60);
+        assert_eq!(limiter.remaining(t60), 6);
+        for _ in 0..6 {
+            assert!(limiter.check_and_record(t60));
+        }
+        assert!(!limiter.check_and_record(t60));
+
+        // At t0 + 90s, the 6 from t0 + 30s expire as well.
+        let t90 = t0 + Duration::from_secs(90);
+        assert_eq!(limiter.remaining(t90), 6);
+        assert!(limiter.check_and_record(t90));
+
+        // Non-monotonic timestamp (earlier than recorded events) does not panic or evict.
+        let mut mono = NotificationRateLimiter::new(2, Duration::from_secs(60));
+        assert!(mono.check_and_record(t30));
+        assert_eq!(mono.remaining(t0), 1);
+
+        // Zero-capacity limiter always denies without panicking.
+        let mut zero = NotificationRateLimiter::new(0, Duration::from_secs(60));
+        assert!(!zero.check_and_record(t0));
+        assert_eq!(zero.remaining(t0), 0);
     }
 }
