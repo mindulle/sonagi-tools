@@ -177,7 +177,14 @@ struct ConnectOutcome {
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
+        // Remote capability intentionally denies `plugin:opener|open_url`; disable opener's
+        // injected click interceptor so `target="_blank"` links flow to Rust `.on_new_window`
+        // instead of being swallowed by `init-iife.js`.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             get_widget_config,
             get_recovery_status,
