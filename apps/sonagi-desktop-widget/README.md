@@ -17,7 +17,7 @@ Windows 바탕화면에 고정해 쓰는 초경량 Tauri v2 데스크톱 위젯�
 
 `desktop-widget-v*` 태그로 배포된 릴리스에서 아래 파일을 내려받을 수 있습니다.
 
-- `sonagi-desktop-widget-0.2.1.0-x64.msix` — Microsoft Store 업로드용 unsigned MSIX 패키지
+- `sonagi-desktop-widget-0.2.2.0-x64.msix` — Microsoft Store 업로드용 unsigned MSIX 패키지
 - `sonagi-desktop-widget-x64-setup.exe` — NSIS 설치 관리자(현재 사용자 설치, 관리자 권한 불필요)
 - `sonagi-desktop-widget.exe` — 설치 없이 바로 실행하는 포터블 실행 파일
 - `app-icon-300x300.png` — Partner Center 스토어 등록용 300x300 아이콘
@@ -27,7 +27,7 @@ Windows 바탕화면에 고정해 쓰는 초경량 Tauri v2 데스크톱 위젯�
 
 1. GitHub Actions의 `Sonagi Desktop Widget (Windows)` 워크플로를 엽니다.
 2. 최신 실행의 Artifacts에서 `sonagi-desktop-widget-windows`를 내려받습니다.
-3. 압축을 풀면 포터블 `.exe`, NSIS 설치 관리자, `sonagi-desktop-widget-0.2.1.0-x64.msix`, `app-icon-300x300.png`가 들어 있습니다.
+3. 압축을 풀면 포터블 `.exe`, NSIS 설치 관리자, `sonagi-desktop-widget-0.2.2.0-x64.msix`, `app-icon-300x300.png`가 들어 있습니다.
 
 ### 첫 실행 시 SmartScreen 안내 (GitHub 직접 배포본)
 
@@ -89,7 +89,7 @@ Microsoft Store 외 경로에서 받은 서명되지 않은 로컬 빌드는 Win
 
 1. Microsoft Partner Center에서 **Sonagi Desktop Widget** (`9NRNH2VS1T4N`)의 새 Submission을 생성합니다.
 2. **Pricing and availability** → Visibility에서 **Private audience**를 선택해 본인/지정 테스트 그룹에만 배포되도록 설정합니다.
-3. **Packages**에 `sonagi-desktop-widget-0.2.1.0-x64.msix`(unsigned)를 업로드합니다. Microsoft Store가 인증 과정에서 자동으로 코드 서명을 수행합니다.
+3. **Packages**에 `sonagi-desktop-widget-0.2.2.0-x64.msix`(unsigned)를 업로드합니다. Microsoft Store가 인증 과정에서 자동으로 코드 서명을 수행합니다.
 4. **Store listings**의 앱 아이콘에 `msix/store-listing/app-icon-300x300.png`(300x300)를 업로드합니다.
 5. **Submission options → Notes for certification**에 아래 영문 안내문을 붙여 넣습니다.
 
@@ -132,8 +132,8 @@ pwsh -File msix/pack-msix.ps1
 
 ## 릴리스
 
-`desktop-widget-v*` 태그(예: `desktop-widget-v0.2.1`)를 푸시하면 `.github/workflows/release-desktop-widget.yml`이 자동으로 실행됩니다.
+`desktop-widget-v*` 태그(예: `desktop-widget-v0.2.2`)를 푸시하면 `.github/workflows/release-desktop-widget.yml`이 자동으로 실행됩니다.
 
 1. `windows-latest`에서 테스트·clippy·NSIS 빌드·unsigned MSIX 패키징 및 검증을 실행합니다.
-2. 포터블 `.exe`, NSIS 설치 관리자, `sonagi-desktop-widget-0.2.1.0-x64.msix`, `app-icon-300x300.png`를 스테이징하고 `SHA256SUMS.txt`를 생성합니다.
+2. 포터블 `.exe`, NSIS 설치 관리자, `sonagi-desktop-widget-0.2.2.0-x64.msix`, `app-icon-300x300.png`를 스테이징하고 `SHA256SUMS.txt`를 생성합니다.
 3. `sonagi-desktop-widget-windows` Artifact를 업로드하고 `make_latest: false`로 GitHub Release를 발행합니다(CLI의 `Latest` 릴리스는 변경하지 않습니다).
